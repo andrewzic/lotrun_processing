@@ -435,8 +435,9 @@ FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-}"          # empty = default (2D wgridder i
 FD_GPU_PARTITION="${FD_GPU_PARTITION:-milan-c,milan-gpu}"
 FD_GPU_GRES="${FD_GPU_GRES:-gpu:a100:1}"
 FD_GPU_CPUS="${FD_GPU_CPUS:-4}"
-FD_GPU_MEM="${FD_GPU_MEM:-24G}"
+FD_GPU_MEM="${FD_GPU_MEM:-32G}"
 FD_GPU_TIME="${FD_GPU_TIME:-02:00:00}"
+FD_GPU_CHUNK_SIZE="${FD_GPU_CHUNK_SIZE:-2048}"
 FD_GPU_ARRAY_CONCURRENCY="${FD_GPU_ARRAY_CONCURRENCY:-6}"
 
 # =============================================================================

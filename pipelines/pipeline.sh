@@ -599,6 +599,7 @@ fd_engine="${FD_ENGINE:-wgridder}"
 fd_time="${FD_TIME}"
 fd_cpus="${FD_CPUS}"
 fd_mem="${FD_MEM}"
+fd_chunk_size="${FD_CHUNK_SIZE:-512}"
 fd_parallel_mode="${FD_PARALLEL_MODE:-dask-slurm}"
 fd_array_spec="${ARRAY_SPEC}"
 
@@ -608,7 +609,8 @@ _prev_slurm_gres="${SLURM_GRES:-}"
 if [[ "${fd_device}" == "cuda" ]]; then
   fd_time="${FD_GPU_TIME:-02:00:00}"
   fd_cpus="${FD_GPU_CPUS:-4}"
-  fd_mem="${FD_GPU_MEM:-24G}"
+  fd_mem="${FD_GPU_MEM:-32G}"
+  fd_chunk_size="${FD_GPU_CHUNK_SIZE:-2048}"
   fd_parallel_mode="serial"
   [[ "${fd_engine}" == "wgridder" ]] && fd_engine="direct_raster"
   if [[ -n "${FD_GPU_ARRAY_CONCURRENCY:-}" ]]; then
@@ -629,7 +631,7 @@ jid_fastducc=$( sbatch_submit "fastducc" "${fd_time}" "${fd_cpus}" "${fd_mem}" "
                 NO_VAR_SEARCH="${FD_NO_VAR_SEARCH}" NO_BOX_SEARCH="${FD_NO_BOX_SEARCH}" PLOT_CANDS_ONLY="${FD_PLOT_CANDS_ONLY}" \
                 FD_ENABLE_LOCAL_STATS="${FD_ENABLE_LOCAL_STATS}" FD_LOCAL_BOX_SIZE="${FD_LOCAL_BOX_SIZE}" \
                 FD_ENABLE_VAR_CHUNK="${FD_ENABLE_VAR_CHUNK:-1}" FD_ENABLE_VAR_SCAN="${FD_ENABLE_VAR_SCAN:-1}" FD_ENABLE_VAR_OBS="${FD_ENABLE_VAR_OBS:-1}" \
-                FD_CHUNK_SIZE="${FD_CHUNK_SIZE:-512}" \
+                FD_CHUNK_SIZE="${fd_chunk_size}" \
                 FD_PARALLEL_MODE="${fd_parallel_mode}" \
                 FD_DASK_WORKERS="${FD_DASK_WORKERS:-16}" \
                 FD_SLURM_CORES_PER_WORKER="${FD_SLURM_CORES_PER_WORKER:-1}" \
