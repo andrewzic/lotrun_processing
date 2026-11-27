@@ -120,6 +120,8 @@ sbatch_submit() {
                  --mem="$mem"
                  --output="logs/${name}_%A_%a.out"
                  --error="logs/${name}_%A_%a.err" )
+  [[ -n "${SLURM_PARTITION:-}" ]] && cmd+=( "--partition=${SLURM_PARTITION}" )
+  [[ -n "${SLURM_GRES:-}" ]] && cmd+=( "--gres=${SLURM_GRES}" )
   [[ -n "$array" ]] && cmd+=( "--array=$array" )
   [[ -n "$dep" && "$dep" != "SKIPPED" ]] && cmd+=( "--dependency=afterok:${dep}" )
   cmd+=( "$export_arg" "$wrapper" )

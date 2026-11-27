@@ -197,7 +197,7 @@ if [[ -n "${RUN_FASTDUCC_OBSAGG:-}" ]]; then
   PIPELINE_STAGES+=( "fastducc_obsagg" )
 fi
 for kind in "boxcar"; do
-  PIPELINE_STAGES+=( "dstools_extract_${kind}" )
+  PIPELINE_STAGES+=( "fastducc_extract_ds_${kind}" )
 done
 if [[ -n "${RUN_FASTDUCC_OBSAGG:-}" ]]; then
   PIPELINE_STAGES+=( "fastducc_obsagg_final" )
@@ -594,11 +594,35 @@ jid_wsclean_native=$( sbatch_submit "wsclean_native" "${WSCLEAN_NATIVE_TIME}" "$
 jid_wsclean_native=$(chain "$jid_wsclean_native" "wsclean_native")
 
 # fastducc on uvsubbed native MS
+fd_device="${FD_DEVICE:-cpu}"
+fd_engine="${FD_ENGINE:-wgridder}"
+fd_time="${FD_TIME}"
+fd_cpus="${FD_CPUS}"
+fd_mem="${FD_MEM}"
+fd_parallel_mode="${FD_PARALLEL_MODE:-dask-slurm}"
 fd_array_spec="${ARRAY_SPEC}"
-if [[ -n "${FD_ARRAY_CONCURRENCY:-}" ]]; then
-  fd_array_spec="${ARRAY_SPEC}%${FD_ARRAY_CONCURRENCY}"
+
+_prev_slurm_partition="${SLURM_PARTITION:-}"
+_prev_slurm_gres="${SLURM_GRES:-}"
+
+if [[ "${fd_device}" == "cuda" ]]; then
+  fd_time="${FD_GPU_TIME:-02:00:00}"
+  fd_cpus="${FD_GPU_CPUS:-4}"
+  fd_mem="${FD_GPU_MEM:-24G}"
+  fd_parallel_mode="serial"
+  [[ "${fd_engine}" == "wgridder" ]] && fd_engine="direct_raster"
+  if [[ -n "${FD_GPU_ARRAY_CONCURRENCY:-}" ]]; then
+    fd_array_spec="${ARRAY_SPEC}%${FD_GPU_ARRAY_CONCURRENCY}"
+  fi
+  export SLURM_PARTITION="${FD_GPU_PARTITION:-milan-c,milan-gpu}"
+  export SLURM_GRES="${FD_GPU_GRES:-gpu:a100:1}"
+else
+  if [[ -n "${FD_ARRAY_CONCURRENCY:-}" ]]; then
+    fd_array_spec="${ARRAY_SPEC}%${FD_ARRAY_CONCURRENCY}"
+  fi
 fi
-jid_fastducc=$( sbatch_submit "fastducc" "${FD_TIME}" "${FD_CPUS}" "${FD_MEM}" "${fd_array_spec}" "${RUN_FASTDUCC}" "${jid_cat_native}" \
+
+jid_fastducc=$( sbatch_submit "fastducc" "${fd_time}" "${fd_cpus}" "${fd_mem}" "${fd_array_spec}" "${RUN_FASTDUCC}" "${jid_cat_native}" \
                 SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${FASTDUCC_INPUT_PATTERN}" BIND_SRC="${BIND_SRC}" INDEX="${last_idx}" \
                 FD_WORKER_TIME="${FD_WORKER_TIME}" EXTENSION="G${last_idx}" \
                 FD_NO_VAR_SEARCH="${FD_NO_VAR_SEARCH}" FD_NO_BOX_SEARCH="${FD_NO_BOX_SEARCH}" FD_PLOT_CANDS_ONLY="${FD_PLOT_CANDS_ONLY}" \
@@ -606,13 +630,31 @@ jid_fastducc=$( sbatch_submit "fastducc" "${FD_TIME}" "${FD_CPUS}" "${FD_MEM}" "
                 FD_ENABLE_LOCAL_STATS="${FD_ENABLE_LOCAL_STATS}" FD_LOCAL_BOX_SIZE="${FD_LOCAL_BOX_SIZE}" \
                 FD_ENABLE_VAR_CHUNK="${FD_ENABLE_VAR_CHUNK:-1}" FD_ENABLE_VAR_SCAN="${FD_ENABLE_VAR_SCAN:-1}" FD_ENABLE_VAR_OBS="${FD_ENABLE_VAR_OBS:-1}" \
                 FD_CHUNK_SIZE="${FD_CHUNK_SIZE:-512}" \
-                FD_PARALLEL_MODE="${FD_PARALLEL_MODE:-dask-slurm}" \
+                FD_PARALLEL_MODE="${fd_parallel_mode}" \
                 FD_DASK_WORKERS="${FD_DASK_WORKERS:-16}" \
                 FD_SLURM_CORES_PER_WORKER="${FD_SLURM_CORES_PER_WORKER:-1}" \
                 FD_SLURM_MEM="${FD_SLURM_MEM:-32GB}" \
                 FD_DM="${FD_DM:-}" FD_DM_LIST="${FD_DM_LIST:-}" \
-                FD_DM_MIN="${FD_DM_MIN:-0.0}" FD_DM_MAX="${FD_DM_MAX:-1000.0}" FD_DM_TOL="${FD_DM_TOL:-1.25}" )
+                FD_DM_MIN="${FD_DM_MIN:-0.0}" FD_DM_MAX="${FD_DM_MAX:-1000.0}" FD_DM_TOL="${FD_DM_TOL:-1.25}" \
+                FD_DEDISP_MODE="${FD_DEDISP_MODE:-subbanded}" FD_NSUBBANDS="${FD_NSUBBANDS:-16}" \
+                FD_DEVICE="${fd_device}" FD_ENGINE="${fd_engine}" \
+                FD_RASTER_MODE="${FD_RASTER_MODE:-wgridder}" FD_PAD_RADIUS="${FD_PAD_RADIUS:-6}" \
+                FD_GPU_C2R_BATCH_SIZE="${FD_GPU_C2R_BATCH_SIZE:-256}" \
+                FD_MIN_UV_DISTANCE_M="${FD_MIN_UV_DISTANCE_M:-}" \
+                FD_RASTER_UV_THRESHOLD="${FD_RASTER_UV_THRESHOLD:-0.0}" \
+                FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-}" )
 jid_fastducc=$(chain "$jid_fastducc" "fastducc")
+
+if [[ -n "${_prev_slurm_partition}" ]]; then
+  export SLURM_PARTITION="${_prev_slurm_partition}"
+else
+  unset SLURM_PARTITION
+fi
+if [[ -n "${_prev_slurm_gres}" ]]; then
+  export SLURM_GRES="${_prev_slurm_gres}"
+else
+  unset SLURM_GRES
+fi
 
 # aggregate per chunk
 jid_agg=$( sbatch_submit "fastducc_aggregate_chunks" "${AGG_TIME}" "${AGG_CPUS}" "${AGG_MEM}" "${CHUNK_ARRAY_SPEC}" "${RUN_FASTDUCC_AGG}" "${jid_fastducc}" \
@@ -629,12 +671,15 @@ else
   jid_prev="$jid_agg"
 fi
 
-# dstools extract-ds (boxcar only)
+# Dynamic spectrum extraction (fastducc in-memory streaming; boxcar only)
 for kind in "boxcar"; do
   KIND="$kind"
   jid_prev=$( sbatch_submit "dstools_extract_${kind}" "${EXTRACT_TIME}" "${EXTRACT_CPUS}" "${EXTRACT_MEM}" "" "${RUN_EXTRACT_DS}" "${jid_prev}" \
               SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" KIND="${KIND}" DS_N_WORKERS="${DS_N_WORKERS}" DS_CPUS="${DS_CPUS}" DS_MEM="${DS_MEM}" \
               DS_WALLTIME="${DS_WALLTIME}" DS_MIN_SNR="${DS_MIN_SNR}" DS_QUEUE="${DS_QUEUE}" DS_PROJECT="${DS_PROJECT}" \
+              DS_ENGINE="${DS_ENGINE:-fastducc}" DS_MAX_CANDS_PER_PASS="${DS_MAX_CANDS_PER_PASS:-10}" \
+              DS_CHUNK_ROWS="${DS_CHUNK_ROWS:-100000}" DS_POL="${DS_POL:-I}" \
+              DS_UPDATE_SUMMARY_PLOTS="${DS_UPDATE_SUMMARY_PLOTS:-true}" \
               DS_BATCH_SIZE="${DS_BATCH_SIZE}" DS_RETRIES="${DS_RETRIES}" DS_SLEEP_BETWEEN_BATCHES="${DS_SLEEP_BETWEEN_BATCHES}" \
               SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${EXTRACT_SCRIPT}" \
               DS_BEAM_SCOPE="${DS_BEAM_SCOPE}" DS_MATCH_ARCSEC="${DS_MATCH_ARCSEC}" DS_MS_GLOB_TEMPLATE="${DS_MS_GLOB_TEMPLATE}" \

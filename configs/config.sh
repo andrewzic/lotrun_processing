@@ -417,9 +417,30 @@ FD_DM_LIST=""
 FD_DM_MIN="0.0"
 FD_DM_MAX="1000.0"
 FD_DM_TOL="1.25"
+FD_DEDISP_MODE="${FD_DEDISP_MODE:-subbanded}"
+FD_NSUBBANDS="${FD_NSUBBANDS:-16}"
+
+# FastDUCC GPU / Direct Half-Plane Rasterisation & C2R Imaging settings
+# Set FD_DEVICE="cuda" to run 1 beam per GPU (serial chunks, no Dask-SLURM workers)
+FD_DEVICE="${FD_DEVICE:-cpu}"                   # 'cpu', 'cuda', or 'auto'
+FD_ENGINE="${FD_ENGINE:-wgridder}"              # 'wgridder' or 'direct_raster' (auto-promoted when FD_DEVICE=cuda)
+FD_RASTER_MODE="${FD_RASTER_MODE:-wgridder}"    # 'wgridder', 'nearest', or 'bilinear'
+FD_PAD_RADIUS="${FD_PAD_RADIUS:-6}"
+FD_GPU_C2R_BATCH_SIZE="${FD_GPU_C2R_BATCH_SIZE:-256}"
+FD_MIN_UV_DISTANCE_M="${FD_MIN_UV_DISTANCE_M:-200.0}"
+FD_RASTER_UV_THRESHOLD="${FD_RASTER_UV_THRESHOLD:-0.0}"
+FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-}"          # empty = default (2D wgridder in subbanded direct_raster)
+
+# GPU Slurm resource settings (used when FD_DEVICE="cuda")
+FD_GPU_PARTITION="${FD_GPU_PARTITION:-milan-c,milan-gpu}"
+FD_GPU_GRES="${FD_GPU_GRES:-gpu:a100:1}"
+FD_GPU_CPUS="${FD_GPU_CPUS:-4}"
+FD_GPU_MEM="${FD_GPU_MEM:-24G}"
+FD_GPU_TIME="${FD_GPU_TIME:-02:00:00}"
+FD_GPU_ARRAY_CONCURRENCY="${FD_GPU_ARRAY_CONCURRENCY:-6}"
 
 # =============================================================================
-# 11. DStools Extraction
+# 11. Dynamic Spectrum Extraction (fastducc in-memory streaming)
 # =============================================================================
 RUN_EXTRACT_DS="${SCRIPT_DIR}/scripts/slurm/run_dstools_extract_cands.sh"
 EXTRACT_SCRIPT="${SCRIPT_DIR}/src/dstools/extract_ds_orchestrator.py"
@@ -427,13 +448,19 @@ EXTRACT_TIME="01:30:00"
 EXTRACT_CPUS="1"
 EXTRACT_MEM="2G"
 
+DS_ENGINE="fastducc"
+DS_MAX_CANDS_PER_PASS="10"
+DS_CHUNK_ROWS="100000"
+DS_POL="I"
+DS_UPDATE_SUMMARY_PLOTS="true"
+
 DS_N_WORKERS="48"
 DS_CPUS="1"
-DS_MEM="4GB"
+DS_MEM="8GB"
 DS_WALLTIME="01:00:00"
 DS_QUEUE=""
 DS_PROJECT=""
-DS_JOB_EXTRA="--tmp=150GB"
+DS_JOB_EXTRA=""
 DS_MIN_SNR="8.0"
 DS_BATCH_SIZE="200"
 DS_RETRIES="1"

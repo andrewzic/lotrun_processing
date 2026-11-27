@@ -68,11 +68,27 @@ FD_DM_MIN="${FD_DM_MIN:-0.0}"
 FD_DM_MAX="${FD_DM_MAX:-1000.0}"
 FD_DM_STEP="${FD_DM_STEP:-}"
 FD_DM_TOL="${FD_DM_TOL:-1.25}"
+FD_DEDISP_MODE="${FD_DEDISP_MODE:-subbanded}"
 FD_SCAN_ID="${FD_SCAN_ID:-}"
 FD_MAX_CHUNKS="${FD_MAX_CHUNKS:-}"
 FD_COLLAPSE_CHANNELS="${FD_COLLAPSE_CHANNELS:-}"
-FD_NSUBBANDS="${FD_NSUBBANDS:-}"
+FD_NSUBBANDS="${FD_NSUBBANDS:-16}"
 FD_EXACT_UVW="${FD_EXACT_UVW:-}"
+
+# GPU / Direct half-plane rasterisation & C2R imaging options
+FD_DEVICE="${FD_DEVICE:-cpu}"
+FD_ENGINE="${FD_ENGINE:-wgridder}"
+FD_RASTER_MODE="${FD_RASTER_MODE:-wgridder}"
+FD_PAD_RADIUS="${FD_PAD_RADIUS:-6}"
+FD_GPU_C2R_BATCH_SIZE="${FD_GPU_C2R_BATCH_SIZE:-256}"
+FD_MIN_UV_DISTANCE_M="${FD_MIN_UV_DISTANCE_M:-}"
+FD_RASTER_UV_THRESHOLD="${FD_RASTER_UV_THRESHOLD:-0.0}"
+FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-}"
+
+if [[ "${FD_DEVICE}" == "cuda" ]]; then
+  FD_PARALLEL_MODE="serial"
+  [[ "${FD_ENGINE}" == "wgridder" ]] && FD_ENGINE="direct_raster"
+fi
 
 beam="${SLURM_ARRAY_TASK_ID}"
 printf -v beam2 "%02d" "${beam}"
@@ -117,11 +133,24 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
     FASTDUCC=${CRYSTALBALL:-apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${CRYSTALBALL_SIF} fastducc}
 else
     # venv mode
-    module load python-scientific/3.11.5-foss-2023b
+    if [[ "${FD_DEVICE}" == "cuda" || "${FD_DEVICE}" == "auto" ]]; then
+      module load cuda/12.2.0 cmake/3.27.6 2>/dev/null || true
+      export CUDA_HOME="${CUDA_HOME:-/apps/modules/software/CUDA/12.2.0}"
+      export CUDA_PATH="${CUDA_PATH:-/apps/modules/software/CUDA/12.2.0}"
+      export CUPY_CACHE_DIR="${CUPY_CACHE_DIR:-/fred/oz451/azic/.cupy_cache}"
+      mkdir -p "${CUPY_CACHE_DIR}"
+      nvidia-smi || true
+    else
+      module load python-scientific/3.11.5-foss-2023b
+    fi
     unset PYTHONPATH
     source "${CRYSTALBALL_ENV}/bin/activate"
     FASTDUCC=${CRYSTALBALL:-fastducc}
 fi
+
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
+export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
+export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 # ---------------------- Run fastducc on each MS ----------------------------
 for ms in "${msnames[@]}"; do
@@ -209,10 +238,36 @@ for ms in "${msnames[@]}"; do
   if [[ -n "${FD_NSUBBANDS}" ]]; then
     cmd+=( --nsubbands "${FD_NSUBBANDS}" )
   fi
+  if [[ -n "${FD_DEDISP_MODE}" ]]; then
+    cmd+=( --dedisp-mode "${FD_DEDISP_MODE}" )
+  fi
   if [[ "${FD_EXACT_UVW}" == "0" || "${FD_EXACT_UVW}" == "false" || "${FD_EXACT_UVW}" == "False" ]]; then
     cmd+=( --no-exact-uvw )
   elif [[ -n "${FD_EXACT_UVW}" ]]; then
     cmd+=( --exact-uvw )
+  fi
+
+  # Forward GPU / direct half-plane rasterisation & C2R imaging arguments
+  cmd+=( --engine "${FD_ENGINE}" --device "${FD_DEVICE}" --raster-mode "${FD_RASTER_MODE}" )
+  if [[ -n "${FD_PAD_RADIUS}" ]]; then
+    cmd+=( --pad-radius "${FD_PAD_RADIUS}" )
+  fi
+  if [[ -n "${FD_GPU_C2R_BATCH_SIZE}" ]]; then
+    cmd+=( --gpu-c2r-batch-size "${FD_GPU_C2R_BATCH_SIZE}" )
+  fi
+  if [[ -n "${FD_MIN_UV_DISTANCE_M}" ]]; then
+    cmd+=( --min-uv-distance-m "${FD_MIN_UV_DISTANCE_M}" )
+  fi
+  if [[ -n "${FD_RASTER_UV_THRESHOLD}" ]]; then
+    cmd+=( --raster-uv-threshold "${FD_RASTER_UV_THRESHOLD}" )
+  fi
+  if [[ "${FD_DO_WGRIDDING}" == "1" || "${FD_DO_WGRIDDING}" == "true" || "${FD_DO_WGRIDDING}" == "True" ]]; then
+    cmd+=( --do-wgridding )
+  elif [[ "${FD_DO_WGRIDDING}" == "0" || "${FD_DO_WGRIDDING}" == "false" || "${FD_DO_WGRIDDING}" == "False" ]]; then
+    cmd+=( --no-wgridding )
+  fi
+  if [[ "${FD_PARALLEL_MODE}" == "serial" && -n "${SLURM_CPUS_PER_TASK:-}" ]]; then
+    cmd+=( --nthreads "${SLURM_CPUS_PER_TASK}" )
   fi
 
   echo "Running command: ${cmd[*]}"
