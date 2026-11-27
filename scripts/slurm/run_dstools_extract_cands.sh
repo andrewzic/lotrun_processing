@@ -33,6 +33,7 @@ export DS_PROJECT="${DS_PROJECT:-}"                 # SLURM account/project
 export DS_ENGINE="${DS_ENGINE:-fastducc}"
 export DS_MAX_CANDS_PER_PASS="${DS_MAX_CANDS_PER_PASS:-10}"
 export DS_CHUNK_ROWS="${DS_CHUNK_ROWS:-100000}"
+export DS_POL="${DS_POL:-I}"
 export DS_UPDATE_SUMMARY_PLOTS="${DS_UPDATE_SUMMARY_PLOTS:-true}"
 
 # Orchestrator knobs
@@ -96,9 +97,11 @@ cmd=( ${PYTHON} -u "${SCRIPT}"
   --match-arcsec "${DS_MATCH_ARCSEC}"
   --ms-glob-template "${DS_MS_GLOB_TEMPLATE}"
   --datacolumn "${DS_DATACOLUMN}"
+  --minuvdist "${DS_MINUVDIST}"
   --engine "${DS_ENGINE}"
   --max-cands-per-pass "${DS_MAX_CANDS_PER_PASS}"
   --chunk-rows "${DS_CHUNK_ROWS}"
+  --pol "${DS_POL}"
 )
 
 # Optional flags/args
@@ -118,7 +121,7 @@ if [[ -n "${DS_PRIMARY_BEAM}" ]]; then
   cmd+=( --primary-beam "${DS_PRIMARY_BEAM}" )
 fi
 [[ "${DS_NOFLAG}" == "true" ]] && cmd+=( --noflag )
-[[ "${DS_BASELINE_AVERAGE}" == "true" ]] && true || cmd+=( --baseline-average False )
+[[ "${DS_BASELINE_AVERAGE}" == "false" ]] && cmd+=( --no-baseline-average )
 [[ "${DS_VERBOSE}" == "true" ]] && cmd+=( --verbose )
 [[ "${DS_OVERWRITE}" == "true" ]] && cmd+=( --overwrite )
 [[ "${DS_DRY_RUN}" == "true" ]] && cmd+=( --dry-run )

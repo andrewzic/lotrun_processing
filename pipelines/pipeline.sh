@@ -671,23 +671,41 @@ else
   jid_prev="$jid_agg"
 fi
 
-# Dynamic spectrum extraction (fastducc in-memory streaming; boxcar only)
+# Dynamic spectrum extraction (boxcar only): fastducc beam-batched streaming (default) or legacy dstools
 for kind in "boxcar"; do
   KIND="$kind"
-  jid_prev=$( sbatch_submit "dstools_extract_${kind}" "${EXTRACT_TIME}" "${EXTRACT_CPUS}" "${EXTRACT_MEM}" "" "${RUN_EXTRACT_DS}" "${jid_prev}" \
-              SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" KIND="${KIND}" DS_N_WORKERS="${DS_N_WORKERS}" DS_CPUS="${DS_CPUS}" DS_MEM="${DS_MEM}" \
-              DS_WALLTIME="${DS_WALLTIME}" DS_MIN_SNR="${DS_MIN_SNR}" DS_QUEUE="${DS_QUEUE}" DS_PROJECT="${DS_PROJECT}" \
-              DS_ENGINE="${DS_ENGINE:-fastducc}" DS_MAX_CANDS_PER_PASS="${DS_MAX_CANDS_PER_PASS:-10}" \
-              DS_CHUNK_ROWS="${DS_CHUNK_ROWS:-100000}" DS_POL="${DS_POL:-I}" \
-              DS_UPDATE_SUMMARY_PLOTS="${DS_UPDATE_SUMMARY_PLOTS:-true}" \
-              DS_BATCH_SIZE="${DS_BATCH_SIZE}" DS_RETRIES="${DS_RETRIES}" DS_SLEEP_BETWEEN_BATCHES="${DS_SLEEP_BETWEEN_BATCHES}" \
-              SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${EXTRACT_SCRIPT}" \
-              DS_BEAM_SCOPE="${DS_BEAM_SCOPE}" DS_MATCH_ARCSEC="${DS_MATCH_ARCSEC}" DS_MS_GLOB_TEMPLATE="${DS_MS_GLOB_TEMPLATE}" \
-              DS_DATACOLUMN="${DS_DATACOLUMN}" DS_PRIMARY_BEAM="${DS_PRIMARY_BEAM}" DS_NOFLAG="${DS_NOFLAG}" \
-              DS_BASELINE_AVERAGE="${DS_BASELINE_AVERAGE}" DS_MINUVDIST="${DS_MINUVDIST}" DS_VERBOSE="${DS_VERBOSE}" \
-              DS_OVERWRITE="${DS_OVERWRITE}" DS_DRY_RUN="${DS_DRY_RUN}" DS_CATALOGUE="${DS_CATALOGUE}" \
-              DS_SCAN_SCOPE="${DS_SCAN_SCOPE:-all}" DS_JOB_EXTRA="${DS_JOB_EXTRA:-}" )
-  jid_prev=$(chain "$jid_prev" "dstools_extract_${kind}")
+  if [[ "${DS_ENGINE:-fastducc}" == "dstools" ]]; then
+    jid_prev=$( sbatch_submit "fastducc_extract_ds_${kind}" "${EXTRACT_TIME}" "${EXTRACT_CPUS}" "${EXTRACT_MEM}" "" "${RUN_DSTOOLS_EXTRACT_DS:-${SCRIPT_DIR}/scripts/slurm/run_dstools_extract_cands.sh}" "${jid_prev}" \
+                SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" KIND="${KIND}" DS_ENGINE="dstools" \
+                DS_N_WORKERS="${DS_N_WORKERS:-${DS_DASK_MAX_WORKERS:-48}}" DS_CPUS="${DS_CPUS:-1}" DS_MEM="${DS_MEM:-4GB}" \
+                DS_WALLTIME="${DS_WALLTIME:-01:00:00}" DS_MIN_SNR="${DS_MIN_SNR:-8.0}" \
+                DS_QUEUE="${DS_QUEUE:-${DS_SLURM_PARTITION:-}}" DS_PROJECT="${DS_PROJECT:-${DS_SLURM_ACCOUNT:-}}" \
+                DS_BATCH_SIZE="${DS_BATCH_SIZE:-200}" DS_RETRIES="${DS_RETRIES:-1}" DS_SLEEP_BETWEEN_BATCHES="${DS_SLEEP_BETWEEN_BATCHES:-0}" \
+                SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${EXTRACT_SCRIPT:-${SCRIPT_DIR}/src/dstools/extract_ds_orchestrator.py}" \
+                DS_BEAM_SCOPE="${DS_BEAM_SCOPE:-union}" DS_MATCH_ARCSEC="${DS_MATCH_ARCSEC:-35.0}" \
+                DS_MS_GLOB_TEMPLATE="${DS_MS_GLOB_TEMPLATE:-**/cracoData*%s*uvsub.ms}" \
+                DS_DATACOLUMN="${DS_DATACOLUMN:-data}" DS_PRIMARY_BEAM="${DS_PRIMARY_BEAM:-}" DS_NOFLAG="${DS_NOFLAG:-false}" \
+                DS_BASELINE_AVERAGE="${DS_BASELINE_AVERAGE:-true}" DS_MINUVDIST="${DS_MINUVDIST:-${DS_MIN_UV_DISTANCE_M:-0.0}}" \
+                DS_UPDATE_SUMMARY_PLOTS="${DS_UPDATE_SUMMARY_PLOTS:-true}" \
+                DS_VERBOSE="${DS_VERBOSE:-false}" DS_OVERWRITE="${DS_OVERWRITE:-false}" DS_DRY_RUN="${DS_DRY_RUN:-false}" \
+                DS_CATALOGUE="${DS_CATALOGUE:-}" DS_SCAN_SCOPE="${DS_SCAN_SCOPE:-all}" DS_JOB_EXTRA="${DS_JOB_EXTRA:---tmp=150GB}" )
+  else
+    jid_prev=$( sbatch_submit "fastducc_extract_ds_${kind}" "${EXTRACT_TIME}" "${EXTRACT_CPUS}" "${EXTRACT_MEM}" "" "${RUN_EXTRACT_DS}" "${jid_prev}" \
+                SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" KIND="${KIND}" \
+                DS_PARALLEL_MODE="${DS_PARALLEL_MODE:-dask-slurm}" \
+                DS_DASK_MIN_WORKERS="${DS_DASK_MIN_WORKERS:-1}" DS_DASK_MAX_WORKERS="${DS_DASK_MAX_WORKERS:-${DS_N_WORKERS:-48}}" \
+                DS_SLURM_CORES="${DS_SLURM_CORES:-2}" DS_SLURM_MEM="${DS_SLURM_MEM:-6GB}" \
+                DS_SLURM_WALLTIME="${DS_SLURM_WALLTIME:-00:30:00}" \
+                DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-${DS_QUEUE:-milan}}" DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-${DS_PROJECT:-oz451}}" \
+                DS_MAX_BATCH_CANDS="${DS_MAX_BATCH_CANDS:-10}" DS_CHUNK_ROWS="${DS_CHUNK_ROWS:-100000}" \
+                DS_POL="${DS_POL:-I}" DS_DATACOLUMN="${DS_DATACOLUMN:-DATA}" \
+                DS_MIN_SNR="${DS_MIN_SNR:-8.0}" DS_MIN_UV_DISTANCE_M="${DS_MIN_UV_DISTANCE_M:-${DS_MINUVDIST:-0.0}}" \
+                DS_MS_GLOB_TEMPLATE="${DS_MS_GLOB_TEMPLATE:-**/cracoData*%s*uvsub.ms}" \
+                DS_UPDATE_SUMMARY_PLOTS="${DS_UPDATE_SUMMARY_PLOTS:-true}" \
+                DS_VERBOSE="${DS_VERBOSE:-false}" DS_OVERWRITE="${DS_OVERWRITE:-false}" \
+                DS_DRY_RUN="${DS_DRY_RUN:-false}" DS_CATALOGUE="${DS_CATALOGUE:-}" )
+  fi
+  jid_prev=$(chain "$jid_prev" "fastducc_extract_ds_${kind}")
 done
 
 # Redo observation aggregation after ds extraction to populate candidate dynamic_spectra/ directories

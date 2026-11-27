@@ -79,11 +79,33 @@ class ExtractTask:
     snr: float = np.nan
     field: str = ""
     sbid: str = ""
+    max_snr_time_center: Optional[float] = None
+    max_snr_width: Optional[int] = None
+    max_snr_scan_id: str = ""
+    max_snr_beam: str = ""
+    method: str = ""
+
+def _normalise_datacolumn(value: str) -> str:
+    """Normalise datacolumn CLI value to canonical lowercase key ('data', 'corrected', 'model')."""
+    v = str(value).strip().lower()
+    mapping = {
+        'data': 'data',
+        'corrected': 'corrected',
+        'corrected_data': 'corrected',
+        'model': 'model',
+        'model_data': 'model',
+    }
+    if v not in mapping:
+        raise argparse.ArgumentTypeError(
+            f"Invalid datacolumn '{value}'. Choose from data, corrected, model (or DATA, CORRECTED_DATA, MODEL_DATA)."
+        )
+    return mapping[v]
+
 
 # ---------------- CLI args ---------------------------------------------------
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Orchestrate dstools-extract-ds via Python API over all relevant (source,scan,beam) combos.",
+        description="Orchestrate phased dynamic spectrum extraction (fastducc in-memory streaming or legacy dstools) over (source, scan, beam) combos.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     # Inputs
@@ -129,13 +151,15 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument('--no-update-summary-plots', action='store_false', dest='update_summary_plots',
                    help="Disable updating candidate summary diagnostic plots.")
 
-    # dstools extraction options (mirrors extract_ds.py)
-    p.add_argument('--datacolumn', choices=['data','corrected','model'], default='data')
+    # Extraction options
+    p.add_argument('--datacolumn', type=_normalise_datacolumn, default='data',
+                   help="MS data column: data/DATA, corrected/CORRECTED_DATA, or model/MODEL_DATA")
     p.add_argument('--primary-beam', default='', help='Path to PB image; provide non-existent path to compute separately (requires phasecentre)')
     p.add_argument('--noflag', action='store_true', help='Remove flagging mask')
-    p.add_argument('--baseline-average', action='store_true', default=True, help='Average over baseline axis')
-    p.add_argument('--minuvdist', type=float, default=0.0, help='Minimum UV distance in meters if averaging over baselines')
-    p.add_argument('--verbose', action='store_true', help='Verbose dstools logging')
+    p.add_argument('--baseline-average', dest='baseline_average', action='store_true', default=True, help='Average over baseline axis')
+    p.add_argument('--no-baseline-average', dest='baseline_average', action='store_false', help='Disable averaging over baseline axis')
+    p.add_argument('--minuvdist', type=float, default=0.0, help='Minimum UV distance in metres if averaging over baselines')
+    p.add_argument('--verbose', action='store_true', help='Verbose extraction logging')
 
     # Dask scheduler choices
     p.add_argument('--scheduler', choices=['local','slurm','existing'], default='local')
@@ -208,8 +232,11 @@ def load_obs_catalogue(vot_path: Path, min_snr: Optional[float] = None, only_sou
     col_scans = get_col('scan_ids', 'scan_ids_all', 'scans_all')
     col_beams = get_col('beams_all')
     col_max_beam = get_col('max_snr_beam')
+    col_max_scan = get_col('max_snr_scan_id')
     col_max_time = get_col('max_snr_time_center')
+    col_max_width = get_col('max_snr_width')
     col_dm = get_col('dm', 'dm_all')
+    col_method = get_col('method')
 
 
 
@@ -234,11 +261,21 @@ def load_obs_catalogue(vot_path: Path, min_snr: Optional[float] = None, only_sou
             beams_all = split_list(beams)
             max_beam = (str(r[col_max_beam]).strip() if col_max_beam else '')
             max_beam = max_beam.split(',')[0].split()[0] if max_beam else ''
+            max_scan = (str(r[col_max_scan]).strip() if col_max_scan else '')
+            max_scan = max_scan.split(',')[0].split()[0] if max_scan else ''
+            max_time = None
             if col_max_time:
                 try:
                     max_time = float(r[col_max_time])
                 except Exception:
                     max_time = None
+            max_width = None
+            if col_max_width:
+                try:
+                    max_width = int(r[col_max_width])
+                except Exception:
+                    max_width = None
+            cand_method = str(r[col_method]).strip() if col_method else ''
             if not scan_ids:
                 scan_ids = ['combined']
             dm_str = str(r[col_dm]) if col_dm else '0.0'
@@ -247,10 +284,14 @@ def load_obs_catalogue(vot_path: Path, min_snr: Optional[float] = None, only_sou
                 'srcname': name,
                 'ra_deg': f"{ra:.9f}",
                 'dec_deg': f"{dec:.9f}",
+                'max_snr': snr_val,
                 'scan_ids': scan_ids,
                 'beams_all': beams_all,
                 'max_snr_beam': max_beam,
+                'max_snr_scan_id': max_scan,
                 'max_snr_time_center': max_time,
+                'max_snr_width': max_width,
+                'method': cand_method,
                 'dm': dm_str,
             })
         except Exception as e:
@@ -463,6 +504,11 @@ def build_tasks(
         except Exception:
             cand_snr = np.nan
 
+        max_time_cand = row.get('max_snr_time_center')
+        max_width_cand = row.get('max_snr_width')
+        max_scan_cand = str(row.get('max_snr_scan_id', '') or '').strip()
+        method_cand = str(row.get('method', '') or '').strip()
+
         if mode == 'combined':
             scan_dir = sbid_dir / combined_dir
             if not scan_dir.is_dir():
@@ -479,7 +525,15 @@ def build_tasks(
                 out_name = f"{fieldname}.{sbid}.{b}.combined_cand_{name}.ds"
                 out_file = cand_dir / out_name
                 for ms in ms_list:
-                    tasks.append(ExtractTask(sid, name, ra, dec, 'combined', b, ms, out_file, dm=cand_dm, snr=cand_snr, field=fieldname, sbid=sbid))
+                    tasks.append(ExtractTask(
+                        sid, name, ra, dec, 'combined', b, ms, out_file,
+                        dm=cand_dm, snr=cand_snr, field=fieldname, sbid=sbid,
+                        max_snr_time_center=max_time_cand,
+                        max_snr_width=max_width_cand,
+                        max_snr_scan_id=max_scan_cand,
+                        max_snr_beam=max_beam,
+                        method=method_cand,
+                    ))
         else:
             scan_ids = all_scans if (all_scans is not None) else row['scan_ids'] #choose according to scope
             for sc in scan_ids:
@@ -506,8 +560,17 @@ def build_tasks(
                     cand_dir = scan_dir / 'candidates'
                     cand_dir.mkdir(parents=True, exist_ok=True)
                     out_name = f"{fieldname}.{sbid}.{b}.{sc}_cand_{name}.ds"
+                    out_file = cand_dir / out_name
                     for ms in ms_list:
-                        tasks.append(ExtractTask(sid, name, ra, dec, sc, b, ms, out_file, dm=cand_dm, snr=cand_snr, field=fieldname, sbid=sbid))
+                        tasks.append(ExtractTask(
+                            sid, name, ra, dec, sc, b, ms, out_file,
+                            dm=cand_dm, snr=cand_snr, field=fieldname, sbid=sbid,
+                            max_snr_time_center=max_time_cand,
+                            max_snr_width=max_width_cand,
+                            max_snr_scan_id=max_scan_cand,
+                            max_snr_beam=max_beam,
+                            method=method_cand,
+                        ))
     return tasks
 
 # ---------------- Dynamic Spectrum & Plot Updating Helpers -------------------
@@ -557,17 +620,93 @@ def _maybe_update_candidate_summary_plot(task: ExtractTask, ds_file: Path, max_p
                 seen.add(resolved)
                 found_plots.append(resolved)
 
-    # Sort plots: prioritize matching scan_id or beam_id if present in filename
+    # If no existing summary plot was found on disk (e.g. --defer-summary-plots was used during search),
+    # discover candidate cutouts/fullframes to generate the single-pass summary plot directly.
+    if not found_plots:
+        for sdir in search_dirs:
+            if not sdir.is_dir():
+                continue
+            for cd in [sdir, sdir / "cutouts", sdir.parent / "cutouts"]:
+                if not cd.is_dir():
+                    continue
+                cut_matches = (
+                    list(cd.glob(f"*{task.srcname}*cutout.fits"))
+                    + list(cd.glob(f"*cand_{task.srcname}*cutout.fits"))
+                )
+                for c_file in cut_matches:
+                    if c_file.is_file():
+                        # Synthesize target summary PDF path in the candidate's canonical plots directory
+                        base_cand_dir = c_file.parent.parent if c_file.parent.name == "cutouts" else c_file.parent
+                        target_plot_dir = base_cand_dir / "plots"
+                        target_plot_dir.mkdir(parents=True, exist_ok=True)
+                        target_name = c_file.name.replace("_cutout.fits", "_summary.pdf")
+                        synth_plot = target_plot_dir / target_name
+                        if synth_plot not in seen:
+                            seen.add(synth_plot)
+                            found_plots.append(synth_plot)
+
+    # Sort plots: prioritize matching the best aggregated candidate detection parameters
+    # (time_center/MJD, width, scan, beam, method)
+    target_mjd = None
+    if getattr(task, "max_snr_time_center", None) is not None:
+        try:
+            target_mjd = float(task.max_snr_time_center) / 86400.0
+        except Exception:
+            target_mjd = None
+    target_width = getattr(task, "max_snr_width", None)
+    target_scan = getattr(task, "max_snr_scan_id", "") or (task.scan_id if task.scan_id != 'combined' else "")
+    target_beam = getattr(task, "max_snr_beam", "") or task.beam_id or ""
+    clean_beam = f"beam{target_beam.replace('beam', '')}" if target_beam else ""
+    target_method = getattr(task, "method", "")
+
     def sort_key(p: Path):
         name = p.name
-        score = 0
-        if task.scan_id and task.scan_id != 'combined' and task.scan_id in name:
-            score += 10
-        if task.beam_id and f"beam{task.beam_id.replace('beam', '')}" in name:
-            score += 5
+        score = 0.0
+
+        # 1. Detection time / MJD match (highest weight)
+        if target_mjd is not None:
+            mjd_m = re.search(r'MJD([\d.]+)', name)
+            if mjd_m:
+                try:
+                    file_mjd = float(mjd_m.group(1))
+                    delta_sec = abs(file_mjd - target_mjd) * 86400.0
+                    if delta_sec < 1.0:
+                        score += 1000.0
+                    elif delta_sec < 60.0:
+                        score += max(0.0, 500.0 - delta_sec * 5.0)
+                except Exception:
+                    pass
+
+        # 2. Width match (boxcar W)
         w_m = re.search(r'_w(\d+)', name)
-        if w_m:
+        if w_m and target_width is not None:
+            try:
+                file_w = int(w_m.group(1))
+                if file_w == int(target_width):
+                    score += 200.0
+                else:
+                    # Partial credit for closer widths
+                    score += max(0.0, 50.0 - abs(file_w - int(target_width)))
+            except Exception:
+                pass
+        elif w_m:
             score += min(int(w_m.group(1)), 10)
+
+        # 3. Scan ID match
+        if target_scan and target_scan != 'combined' and target_scan in name:
+            score += 100.0
+        elif task.scan_id and task.scan_id != 'combined' and task.scan_id in name:
+            score += 50.0
+
+        # 4. Beam match
+        if clean_beam and clean_beam in name:
+            score += 80.0
+
+        # 5. Method match (boxcar vs variance)
+        if target_method:
+            if target_method in name:
+                score += 50.0
+
         return -score
 
     found_plots.sort(key=sort_key)
@@ -585,6 +724,8 @@ def _maybe_update_candidate_summary_plot(task: ExtractTask, ds_file: Path, max_p
         "field": getattr(task, "field", ""),
         "ra_deg": getattr(task, "ra_deg", None),
         "dec_deg": getattr(task, "dec_deg", None),
+        "width": getattr(task, "max_snr_width", None),
+        "method": getattr(task, "method", ""),
     }
     for p in found_plots:
         png_p = p.with_suffix(".png")
@@ -597,8 +738,8 @@ def _maybe_update_candidate_summary_plot(task: ExtractTask, ds_file: Path, max_p
             count += 1
             if max_plots > 0 and count >= max_plots:
                 break
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[WARN] Failed to update summary plot {p} with {ds_file.name}: {e}", flush=True)
 
     return updated_any
 
@@ -612,12 +753,20 @@ def run_ms_batch_fastducc(
     chunk_rows: int = 100000,
     pol: str = "I",
     datacolumn: str = "data",
+    minuvdist: float = 0.0,
     update_summary_plots: bool = True,
 ) -> List[Tuple[str, str, int]]:
     """
     Extract dynamic spectra for multiple candidates sharing the same Measurement Set
     in a single in-memory streaming pass using fastducc.dynspec.
     """
+    col_map = {
+        "data": "DATA",
+        "corrected": "CORRECTED_DATA",
+        "model": "MODEL_DATA",
+    }
+    ms_datacolumn = col_map.get(datacolumn.lower(), datacolumn.upper())
+
     results: List[Tuple[str, str, int]] = []
     pending_tasks: List[ExtractTask] = []
 
@@ -629,8 +778,8 @@ def run_ms_batch_fastducc(
             if update_summary_plots:
                 try:
                     plot_updated = _maybe_update_candidate_summary_plot(t, t.out_file)
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"[WARN] Plot update failed for {t.out_file.name}: {e}", flush=True)
             msg = "exists (no-op)" + (" (summary plot updated from presaved ds)" if plot_updated else "")
             results.append((str(t.out_file), msg, 0))
         else:
@@ -668,7 +817,8 @@ def run_ms_batch_fastducc(
             targets=targets,
             chunk_rows=chunk_rows,
             pol=pol,
-            datacolumn=datacolumn,
+            datacolumn=ms_datacolumn,
+            min_uv_distance_m=minuvdist,
             verbose=False,
         )
     except Exception as e:
@@ -690,7 +840,7 @@ def run_ms_batch_fastducc(
                 write_dynamic_spectrum_hdf5(
                     spec_data=spec_data,
                     out_path=t.out_file,
-                    datacolumn=datacolumn,
+                    datacolumn=ms_datacolumn,
                     attrs=extra_attrs,
                 )
                 saved_files.add(t.out_file)
@@ -699,8 +849,8 @@ def run_ms_batch_fastducc(
             if update_summary_plots:
                 try:
                     plot_updated = _maybe_update_candidate_summary_plot(t, t.out_file)
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"[WARN] Plot update failed for {t.out_file.name}: {e}", flush=True)
 
             msg = "ok" + (" (summary plot updated from presaved ds)" if plot_updated else "")
             results.append((str(t.out_file), msg, 0))
@@ -891,6 +1041,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     chunk_rows=args.chunk_rows,
                     pol=args.pol,
                     datacolumn=args.datacolumn,
+                    minuvdist=args.minuvdist,
                     update_summary_plots=args.update_summary_plots,
                     retries=args.retries,
                 )

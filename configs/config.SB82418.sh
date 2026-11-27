@@ -407,38 +407,36 @@ FD_DM_MAX="1000.0"
 FD_DM_TOL="1.25"
 
 # =============================================================================
-# 11. DStools Extraction
+# 11. Dynamic Spectrum Extraction (fastducc beam-batched default; dstools legacy)
 # =============================================================================
-RUN_EXTRACT_DS="${SCRIPT_DIR}/scripts/slurm/run_dstools_extract_cands.sh"
+DS_ENGINE="fastducc"   # 'fastducc' (beam-batched in-memory) or 'dstools' (legacy CASA)
+RUN_EXTRACT_DS="${SCRIPT_DIR}/scripts/slurm/run_fastducc_extract_ds.sh"
+RUN_DSTOOLS_EXTRACT_DS="${SCRIPT_DIR}/scripts/slurm/run_dstools_extract_cands.sh"
 EXTRACT_SCRIPT="${SCRIPT_DIR}/src/dstools/extract_ds_orchestrator.py"
 EXTRACT_TIME="01:30:00"
 EXTRACT_CPUS="1"
-EXTRACT_MEM="2G"
+EXTRACT_MEM="4G"
 
-DS_N_WORKERS="48"
-DS_CPUS="1"
-DS_MEM="4GB"
-DS_WALLTIME="01:00:00"
-DS_QUEUE=""
-DS_PROJECT=""
-DS_JOB_EXTRA="--tmp=150GB"
+DS_PARALLEL_MODE="dask-slurm"
+DS_DASK_MIN_WORKERS="1"
+DS_DASK_MAX_WORKERS="48"
+DS_SLURM_CORES="2"
+DS_SLURM_MEM="6GB"
+DS_SLURM_WALLTIME="00:30:00"
+DS_SLURM_PARTITION="milan"
+DS_SLURM_ACCOUNT="oz451"
+DS_MAX_BATCH_CANDS="10"
+DS_CHUNK_ROWS="100000"
+DS_POL="I"
+DS_DATACOLUMN="DATA"
 DS_MIN_SNR="8.0"
-DS_BATCH_SIZE="200"
-DS_RETRIES="1"
-DS_SLEEP_BETWEEN_BATCHES="0"
-DS_BEAM_SCOPE="union"
-DS_MATCH_ARCSEC="35.0"
-DS_MS_GLOB_TEMPLATE="*/cracoData*%s*uvsub.ms"
-DS_DATACOLUMN="data"
-DS_PRIMARY_BEAM=""
-DS_NOFLAG="false"
-DS_BASELINE_AVERAGE="true"
-DS_MINUVDIST="0.0"
+DS_MIN_UV_DISTANCE_M="0.0"
+DS_MS_GLOB_TEMPLATE="**/cracoData*%s*uvsub.ms"
+DS_UPDATE_SUMMARY_PLOTS="true"
 DS_VERBOSE="false"
 DS_OVERWRITE="false"
 DS_DRY_RUN="false"
 DS_CATALOGUE=""
-DS_SCAN_SCOPE="all"   # 'all' or 'catalogue'
 
 # =============================================================================
 # 12. Utilities
