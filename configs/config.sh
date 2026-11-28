@@ -111,7 +111,7 @@ FORCE_SYMLINK="0"
 NO_DOWNLOAD="0"
 DOWNLOAD_PARTITION="${DOWNLOAD_PARTITION:-datamover}"
 DOWNLOAD_CPUS="16"
-DOWNLOAD_MEM="0"
+DOWNLOAD_MEM="3800M"
 DOWNLOAD_TIME="04:00:00"
 LOCAL_DOWNLOAD="0"
 VIS_DL_OPTIONS=""
@@ -292,7 +292,7 @@ declare -ag SC_INDEX=(1 2 3 4 5 6 7)
 declare -ag SC_CALMODE=("p" "p" "p" "p" "ap" "ap" "ap")
 declare -ag SC_SOLINT=("480s" "300s" "120s" "30s" "600s" "300s" "120s")
 declare -ag SC_PREFIX=("selfcal1_p" "selfcal2_p" "selfcal3_p" "selfcal4_p" "selfcal5_ap" "selfcal6_ap" "selfcal7_ap")
-declare -ag SC_NSPWS=(8 8 8 8 8 8 8)
+declare -ag SC_NSPWS=(4 4 4 4 4 4 4)
 
 # =============================================================================
 # 8. Prediction & UVSub
@@ -442,9 +442,9 @@ FD_GPU_PARTITION="${FD_GPU_PARTITION:-milan-c,milan-gpu}"
 FD_GPU_GRES="${FD_GPU_GRES:-gpu:a100:1}"
 FD_GPU_CPUS="${FD_GPU_CPUS:-4}"
 FD_GPU_MEM="${FD_GPU_MEM:-32G}"
-FD_GPU_TIME="${FD_GPU_TIME:-02:00:00}"
+FD_GPU_TIME="${FD_GPU_TIME:-04:00:00}"
 FD_GPU_CHUNK_SIZE="${FD_GPU_CHUNK_SIZE:-2048}"
-FD_GPU_ARRAY_CONCURRENCY="${FD_GPU_ARRAY_CONCURRENCY:-6}"
+FD_GPU_ARRAY_CONCURRENCY="${FD_GPU_ARRAY_CONCURRENCY:-12}"
 
 # =============================================================================
 # 11. Dynamic Spectrum Extraction (fastducc beam-batched default; dstools legacy)
