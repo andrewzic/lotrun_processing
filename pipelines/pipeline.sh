@@ -596,6 +596,7 @@ jid_wsclean_native=$(chain "$jid_wsclean_native" "wsclean_native")
 # fastducc on uvsubbed native MS
 fd_device="${FD_DEVICE:-cpu}"
 fd_engine="${FD_ENGINE:-wgridder}"
+fd_product_format="${FD_PRODUCT_FORMAT:-hdf5}"
 fd_time="${FD_TIME}"
 fd_cpus="${FD_CPUS}"
 fd_mem="${FD_MEM}"
@@ -639,7 +640,7 @@ jid_fastducc=$( sbatch_submit "fastducc" "${fd_time}" "${fd_cpus}" "${fd_mem}" "
                 FD_DM="${FD_DM:-}" FD_DM_LIST="${FD_DM_LIST:-}" \
                 FD_DM_MIN="${FD_DM_MIN:-0.0}" FD_DM_MAX="${FD_DM_MAX:-1000.0}" FD_DM_TOL="${FD_DM_TOL:-1.25}" \
                 FD_DEDISP_MODE="${FD_DEDISP_MODE:-subbanded}" FD_NSUBBANDS="${FD_NSUBBANDS:-16}" \
-                FD_DEVICE="${fd_device}" FD_ENGINE="${fd_engine}" \
+                FD_DEVICE="${fd_device}" FD_ENGINE="${fd_engine}" FD_PRODUCT_FORMAT="${fd_product_format}" \
                 FD_RASTER_MODE="${FD_RASTER_MODE:-wgridder}" FD_PAD_RADIUS="${FD_PAD_RADIUS:-6}" \
                 FD_GPU_C2R_BATCH_SIZE="${FD_GPU_C2R_BATCH_SIZE:-256}" \
                 FD_MIN_UV_DISTANCE_M="${FD_MIN_UV_DISTANCE_M:-}" \

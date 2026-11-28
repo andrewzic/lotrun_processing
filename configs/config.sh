@@ -424,6 +424,7 @@ FD_NSUBBANDS="${FD_NSUBBANDS:-16}"
 # Set FD_DEVICE="cuda" to run 1 beam per GPU (serial chunks, no Dask-SLURM workers)
 FD_DEVICE="${FD_DEVICE:-cpu}"                   # 'cpu', 'cuda', or 'auto'
 FD_ENGINE="${FD_ENGINE:-wgridder}"              # 'wgridder' or 'direct_raster' (auto-promoted when FD_DEVICE=cuda)
+FD_PRODUCT_FORMAT="${FD_PRODUCT_FORMAT:-hdf5}"  # 'hdf5' (monolithic per-(method, beam, DM) container) or 'legacy'
 FD_RASTER_MODE="${FD_RASTER_MODE:-wgridder}"    # 'wgridder', 'nearest', or 'bilinear'
 FD_PAD_RADIUS="${FD_PAD_RADIUS:-6}"
 FD_GPU_C2R_BATCH_SIZE="${FD_GPU_C2R_BATCH_SIZE:-256}"
