@@ -373,15 +373,17 @@ FD_CPUS="1"
 FD_MEM="18G" #mem request for main fastducc driver
 FD_TIME="24:00:00"
 FD_WORKER_TIME="08:00:00"
-AGG_TIME="00:30:00"
+AGG_TIME="01:30:00"
 AGG_CPUS="1"
-AGG_MEM="8G"
+AGG_MEM="16G"
 MAX_N_CANDIDATES_PER_SOURCE="100"
 
 CHUNK_GLOB="202?*" #was 202?*
 FD_CHUNK_GLOB="native_combined*" #was 202?*
 KIND="boxcar"
-FASTDUCC_INPUT_PATTERN="native_combined/*beam{beam:02d}*.calB0.uvsub.ms"
+if [[ -z "${FASTDUCC_INPUT_PATTERN:-}" ]]; then
+  FASTDUCC_INPUT_PATTERN="native_combined/*beam{beam:02d}*.calB0.uvsub.ms"
+fi
 
 # options for fastducc search/no search/plot_cands/only
 # set to 1 to enable the option; leave empty string to disable
@@ -425,6 +427,9 @@ FD_NSUBBANDS="${FD_NSUBBANDS:-16}"
 FD_DEVICE="${FD_DEVICE:-cpu}"                   # 'cpu', 'cuda', or 'auto'
 FD_ENGINE="${FD_ENGINE:-wgridder}"              # 'wgridder' or 'direct_raster' (auto-promoted when FD_DEVICE=cuda)
 FD_PRODUCT_FORMAT="${FD_PRODUCT_FORMAT:-hdf5}"  # 'hdf5' (monolithic per-(method, beam, DM) container) or 'legacy'
+FD_DEFER_SUMMARY_PLOTS="${FD_DEFER_SUMMARY_PLOTS:-1}"                 # 1 = defer per-chunk PDFs during search
+FD_RENDER_SUMMARY_PLOTS="${FD_RENDER_SUMMARY_PLOTS:-1}"               # 1 = render exemplar + top-N PDFs in final obsagg
+FD_SUMMARY_TOP_EVENTS_PER_SOURCE="${FD_SUMMARY_TOP_EVENTS_PER_SOURCE:-5}"
 FD_RASTER_MODE="${FD_RASTER_MODE:-wgridder}"    # 'wgridder', 'nearest', or 'bilinear'
 FD_PAD_RADIUS="${FD_PAD_RADIUS:-6}"
 FD_GPU_C2R_BATCH_SIZE="${FD_GPU_C2R_BATCH_SIZE:-256}"
@@ -467,7 +472,7 @@ DS_DATACOLUMN="DATA"
 DS_MIN_SNR="8.0"
 DS_MIN_UV_DISTANCE_M="0.0"
 DS_MS_GLOB_TEMPLATE="**/cracoData*%s*uvsub.ms"
-DS_UPDATE_SUMMARY_PLOTS="true"
+DS_UPDATE_SUMMARY_PLOTS="${DS_UPDATE_SUMMARY_PLOTS:-false}"
 DS_VERBOSE="false"
 DS_OVERWRITE="false"
 DS_DRY_RUN="false"

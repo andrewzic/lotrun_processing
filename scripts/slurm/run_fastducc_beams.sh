@@ -85,6 +85,7 @@ FD_MIN_UV_DISTANCE_M="${FD_MIN_UV_DISTANCE_M:-}"
 FD_RASTER_UV_THRESHOLD="${FD_RASTER_UV_THRESHOLD:-0.0}"
 FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-}"
 FD_PRODUCT_FORMAT="${FD_PRODUCT_FORMAT:-hdf5}"
+FD_DEFER_SUMMARY_PLOTS="${FD_DEFER_SUMMARY_PLOTS:-1}"
 
 if [[ "${FD_DEVICE}" == "cuda" ]]; then
   FD_PARALLEL_MODE="serial"
@@ -250,6 +251,9 @@ for ms in "${msnames[@]}"; do
 
   # Forward GPU / direct half-plane rasterisation & C2R imaging arguments
   cmd+=( --engine "${FD_ENGINE}" --device "${FD_DEVICE}" --raster-mode "${FD_RASTER_MODE}" --product-format "${FD_PRODUCT_FORMAT}" )
+  if [[ "${FD_DEFER_SUMMARY_PLOTS}" == "1" || "${FD_DEFER_SUMMARY_PLOTS}" == "true" || "${FD_DEFER_SUMMARY_PLOTS}" == "True" ]]; then
+    cmd+=( --defer-summary-plots )
+  fi
   if [[ -n "${FD_PAD_RADIUS}" ]]; then
     cmd+=( --pad-radius "${FD_PAD_RADIUS}" )
   fi

@@ -43,11 +43,22 @@ mkdir -p "${outdir}"
 ORGANIZE_EXTRA_FLAGS=${ORGANIZE_EXTRA_FLAGS:-""}
 
 MAX_N_CANDIDATES_PER_SOURCE=${MAX_N_CANDIDATES_PER_SOURCE:-100}
+FD_RENDER_SUMMARY_PLOTS=${FD_RENDER_SUMMARY_PLOTS:-1}
+FD_SUMMARY_TOP_EVENTS_PER_SOURCE=${FD_SUMMARY_TOP_EVENTS_PER_SOURCE:-5}
+CONTINUUM_DIR=${CONTINUUM_DIR:-"${obs_root}/continuum_images"}
+
+plot_flags=()
+if [[ "${FD_RENDER_SUMMARY_PLOTS}" == "1" || "${FD_RENDER_SUMMARY_PLOTS}" == "true" || "${FD_RENDER_SUMMARY_PLOTS}" == "True" ]]; then
+  plot_flags+=( --render-summary-plots --summary-top-events-per-source "${FD_SUMMARY_TOP_EVENTS_PER_SOURCE}" )
+  if [[ -d "${CONTINUUM_DIR}" ]]; then
+    plot_flags+=( --continuum-dir "${CONTINUUM_DIR}" )
+  fi
+fi
 
 for kind in ${KIND_LIST}; do
-  echo "[ObsAgg] SBID=${SBID} kind=${kind} sky_tol=${SKY_TOL_ARCSEC} outdir=${outdir} max_n=${MAX_N_CANDIDATES_PER_SOURCE}"
+  echo "[ObsAgg] SBID=${SBID} kind=${kind} sky_tol=${SKY_TOL_ARCSEC} outdir=${outdir} max_n=${MAX_N_CANDIDATES_PER_SOURCE} render_plots=${FD_RENDER_SUMMARY_PLOTS} top_events=${FD_SUMMARY_TOP_EVENTS_PER_SOURCE}"
   # use fastducc_run.py’s CLI entrypoint to dispatch into candidates.aggregate_observation_from_super_summaries
-  ${FASTDUCC} aggregate_obs --obs-root "${obs_root}" --kind "${kind}" --sky-tol-arcsec "${SKY_TOL_ARCSEC}" --outdir "${outdir}" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}" ${ORGANIZE_EXTRA_FLAGS}
+  ${FASTDUCC} aggregate_obs --obs-root "${obs_root}" --kind "${kind}" --sky-tol-arcsec "${SKY_TOL_ARCSEC}" --outdir "${outdir}" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}" "${plot_flags[@]}" ${ORGANIZE_EXTRA_FLAGS}
 done
 
 echo "[ObsAgg] Done: outputs in ${outdir}"

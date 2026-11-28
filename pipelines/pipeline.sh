@@ -641,6 +641,7 @@ jid_fastducc=$( sbatch_submit "fastducc" "${fd_time}" "${fd_cpus}" "${fd_mem}" "
                 FD_DM_MIN="${FD_DM_MIN:-0.0}" FD_DM_MAX="${FD_DM_MAX:-1000.0}" FD_DM_TOL="${FD_DM_TOL:-1.25}" \
                 FD_DEDISP_MODE="${FD_DEDISP_MODE:-subbanded}" FD_NSUBBANDS="${FD_NSUBBANDS:-16}" \
                 FD_DEVICE="${fd_device}" FD_ENGINE="${fd_engine}" FD_PRODUCT_FORMAT="${fd_product_format}" \
+                FD_DEFER_SUMMARY_PLOTS="${FD_DEFER_SUMMARY_PLOTS:-1}" \
                 FD_RASTER_MODE="${FD_RASTER_MODE:-wgridder}" FD_PAD_RADIUS="${FD_PAD_RADIUS:-6}" \
                 FD_GPU_C2R_BATCH_SIZE="${FD_GPU_C2R_BATCH_SIZE:-256}" \
                 FD_MIN_UV_DISTANCE_M="${FD_MIN_UV_DISTANCE_M:-}" \
@@ -667,7 +668,8 @@ jid_agg=$(chain "$jid_agg" "fastducc_aggregate_chunks")
 # (optional) aggregate observation if wrapper provided
 if [[ -n "${RUN_FASTDUCC_OBSAGG:-}" ]]; then
   jid_obs=$( sbatch_submit "fastducc_obsagg" "${AGG_TIME}" "${AGG_CPUS}" "${AGG_MEM}" "" "${RUN_FASTDUCC_OBSAGG}" "${jid_agg}" \
-             SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" MAX_N_CANDIDATES_PER_SOURCE="${MAX_N_CANDIDATES_PER_SOURCE}" )
+             SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" MAX_N_CANDIDATES_PER_SOURCE="${MAX_N_CANDIDATES_PER_SOURCE}" \
+             FD_RENDER_SUMMARY_PLOTS="0" )
   jid_obs=$(chain "$jid_obs" "fastducc_obsagg")
   jid_prev="$jid_obs"
 else
@@ -714,7 +716,9 @@ done
 # Redo observation aggregation after ds extraction to populate candidate dynamic_spectra/ directories
 if [[ -n "${RUN_FASTDUCC_OBSAGG:-}" ]]; then
   jid_obs_final=$( sbatch_submit "fastducc_obsagg_final" "${AGG_TIME}" "${AGG_CPUS}" "${AGG_MEM}" "" "${RUN_FASTDUCC_OBSAGG}" "${jid_prev}" \
-                   SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" MAX_N_CANDIDATES_PER_SOURCE="${MAX_N_CANDIDATES_PER_SOURCE}" )
+                   SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" MAX_N_CANDIDATES_PER_SOURCE="${MAX_N_CANDIDATES_PER_SOURCE}" \
+                   FD_RENDER_SUMMARY_PLOTS="${FD_RENDER_SUMMARY_PLOTS:-1}" \
+                   FD_SUMMARY_TOP_EVENTS_PER_SOURCE="${FD_SUMMARY_TOP_EVENTS_PER_SOURCE:-5}" )
   jid_obs_final=$(chain "$jid_obs_final" "fastducc_obsagg_final")
   jid_prev="$jid_obs_final"
 fi
