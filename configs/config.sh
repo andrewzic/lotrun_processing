@@ -447,8 +447,9 @@ FD_GPU_CHUNK_SIZE="${FD_GPU_CHUNK_SIZE:-2048}"
 FD_GPU_ARRAY_CONCURRENCY="${FD_GPU_ARRAY_CONCURRENCY:-12}"
 
 # =============================================================================
-# 11. Dynamic Spectrum Extraction (fastducc beam-batched default; dstools legacy)
+# 11. Dynamic Spectrum Extraction (opt-in; chunk-level HDF5 dynspec is default)
 # =============================================================================
+FD_ENABLE_EXTRACT_DS="${FD_ENABLE_EXTRACT_DS:-0}" # 1 to run full-obs extract-ds + final obsagg; 0 to stop after first obsagg
 DS_ENGINE="fastducc"   # 'fastducc' (beam-batched in-memory) or 'dstools' (legacy CASA)
 RUN_EXTRACT_DS="${SCRIPT_DIR}/scripts/slurm/run_fastducc_extract_ds.sh"
 RUN_DSTOOLS_EXTRACT_DS="${SCRIPT_DIR}/scripts/slurm/run_dstools_extract_cands.sh"
