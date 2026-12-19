@@ -300,13 +300,15 @@ final_opts="${WSCLEAN_OPTS[${last_idx}]}"
 
 jid_img_final=$( sbatch_submit "wsclean_${IMG_TAGS[${last_idx}]}_final" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "$jid_prev" \
   SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
-  IMG_TAG="${IMG_TAGS[${last_idx}]}" INDEX="${last_idx}" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${final_opts}" FITS_MASK_TAG="${IMG_TAGS[$((last_idx-1))]}" IGNORE_QC_FAIL="1" )
+  IMG_TAG="${IMG_TAGS[${last_idx}]}" INDEX="${last_idx}" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${final_opts}" FITS_MASK_TAG="${IMG_TAGS[${last_idx}]}" IGNORE_QC_FAIL="1" )
 jid_img_final=$(chain "$jid_img_final" "wsclean_${IMG_TAGS[${last_idx}]}_final")
 
 jid_cp_final=$(
   sbatch_submit "copy_continuum" "${COPY_TIME}" "${COPY_CPUS}" "${COPY_MEM}" \
-    "${ARRAY_SPEC}" "${RUN_COPY_CONTINUUM}" "${jid_img_final}" \
-    SBID="${SBID}" DATA_ROOT="${DATA_ROOT}"
+    "" "${RUN_COPY_CONTINUUM}" "${jid_img_final}" \
+    SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" \
+    CONT_IMAGES_SUBDIR="${CONT_IMAGES_SUBDIR:-continuum_images_10s}" \
+    CONT_SRC_SUBDIR="continuum_visibilities"
 )
 jid_cp_final=$(chain "$jid_cp_final" "copy_continuum")
 
@@ -343,6 +345,9 @@ jid_fastducc=$( sbatch_submit "fastducc" "${FD_TIME}" "${FD_CPUS}" "${FD_MEM}" "
   FD_SLURM_CORES_PER_WORKER="${FD_SLURM_CORES_PER_WORKER:-1}" \
   FD_SLURM_MEM="${FD_SLURM_MEM:-64GB}" \
   FD_NPIX_X="${FD_NPIX_X:-1920}" FD_NPIX_Y="${FD_NPIX_Y:-1920}" FD_PIXSIZE_ARCSEC="${FD_PIXSIZE_ARCSEC:-4.4}" \
+  FD_CORR_MODE="${FD_CORR_MODE:-stokesI}" FD_BASIS="${FD_BASIS:-linear}" FD_SINGLE_POL="${FD_SINGLE_POL:-XX}" \
+  FD_CANDIDATES_DIR="${FD_CANDIDATES_DIR:-}" FD_CONTINUUM_DIR="${FD_CONTINUUM_DIR:-}" \
+  FD_DETECT_NEGATIVE="${FD_DETECT_NEGATIVE:-}" \
   FD_DM="${FD_DM:-}" FD_DM_LIST="${FD_DM_LIST:-}" \
   FD_DM_MIN="${FD_DM_MIN:-}" FD_DM_MAX="${FD_DM_MAX:-}" FD_DM_TOL="${FD_DM_TOL:-}" )
 jid_fastducc=$(chain "$jid_fastducc" "fastducc")

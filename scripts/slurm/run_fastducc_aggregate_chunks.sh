@@ -36,10 +36,12 @@ if (( idx < 0 || idx >= ${#chunkdirs[@]} )); then
 fi
 
 chunkdir="${chunkdirs[$idx]}"
-echo "Aggregating candidates for chunkdir: ${chunkdir}"
+CANDIDATES_SUBDIR=${CANDIDATES_SUBDIR:-candidates}
+cand_outdir="${chunkdir}/${CANDIDATES_SUBDIR}"
+echo "Aggregating candidates for chunkdir: ${chunkdir} (subdir=${CANDIDATES_SUBDIR})"
 
 # Ensure output directory exists
-mkdir -p "${chunkdir}/candidates"
+mkdir -p "${cand_outdir}"
 
 # Runtime environment
 if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
@@ -54,11 +56,12 @@ else
 fi
 
 export PYTHONUNBUFFERED=1
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 MAX_N_CANDIDATES_PER_SOURCE=${MAX_N_CANDIDATES_PER_SOURCE:-100}
 
 # Run both kinds
-${FASTDUCC} aggregate --obs-root "${chunkdir}/" --kind boxcar --outdir "${chunkdir}/candidates/" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}"
-${FASTDUCC} aggregate --obs-root "${chunkdir}/" --kind variance --outdir "${chunkdir}/candidates/" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}"
+${FASTDUCC} aggregate --obs-root "${chunkdir}/" --kind boxcar --pattern "${cand_outdir}/*_boxcar_all.csv" --outdir "${cand_outdir}/" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}"
+${FASTDUCC} aggregate --obs-root "${chunkdir}/" --kind variance --pattern "${cand_outdir}/*_variance_all.csv" --outdir "${cand_outdir}/" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}"
 
 echo "Done: ${chunkdir}"

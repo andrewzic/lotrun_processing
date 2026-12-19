@@ -19,6 +19,10 @@ DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
 KIND_LIST=${KIND_LIST:-"variance boxcar"}   # run both families by default
 SKY_TOL_ARCSEC=${SKY_TOL_ARCSEC:-35.0}
 OUTDIR_DEFAULT="${DATA_ROOT}/${SBID}/candidates"
+OUTDIR=${OUTDIR:-"${OUTDIR_DEFAULT}"}
+CHUNK_SUBDIR=${CHUNK_SUBDIR:-""}
+CANDIDATES_SUBDIR=${CANDIDATES_SUBDIR:-""}
+FD_POL=${FD_POL:-""}
 
 # -------------------- Runtime environment ----------
 if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
@@ -33,10 +37,11 @@ else
 fi
 
 export PYTHONUNBUFFERED=1
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 # -------------------- Run obs-level aggregation for each kind ------------------------
 obs_root="${DATA_ROOT}/${SBID}"
-outdir="${OUTDIR_DEFAULT}"
+outdir="${OUTDIR}"
 
 mkdir -p "${outdir}"
 
@@ -55,10 +60,21 @@ if [[ "${FD_RENDER_SUMMARY_PLOTS}" == "1" || "${FD_RENDER_SUMMARY_PLOTS}" == "tr
   fi
 fi
 
+pol_flags=()
+if [[ -n "${FD_POL}" ]]; then
+  pol_flags+=( --pol "${FD_POL}" )
+fi
+
 for kind in ${KIND_LIST}; do
-  echo "[ObsAgg] SBID=${SBID} kind=${kind} sky_tol=${SKY_TOL_ARCSEC} outdir=${outdir} max_n=${MAX_N_CANDIDATES_PER_SOURCE} render_plots=${FD_RENDER_SUMMARY_PLOTS} top_events=${FD_SUMMARY_TOP_EVENTS_PER_SOURCE}"
+  pattern_flags=()
+  if [[ -n "${CHUNK_SUBDIR}" || -n "${CANDIDATES_SUBDIR}" ]]; then
+    sub_dir="${CHUNK_SUBDIR:-*}"
+    cand_sub="${CANDIDATES_SUBDIR:-candidates}"
+    pattern_flags+=( --pattern "${obs_root}/${sub_dir}/${cand_sub}/*_${kind}_super_summary.vot" )
+  fi
+  echo "[ObsAgg] SBID=${SBID} kind=${kind} sky_tol=${SKY_TOL_ARCSEC} outdir=${outdir} max_n=${MAX_N_CANDIDATES_PER_SOURCE} render_plots=${FD_RENDER_SUMMARY_PLOTS} top_events=${FD_SUMMARY_TOP_EVENTS_PER_SOURCE} pol=${FD_POL:-auto}"
   # use fastducc_run.py’s CLI entrypoint to dispatch into candidates.aggregate_observation_from_super_summaries
-  ${FASTDUCC} aggregate_obs --obs-root "${obs_root}" --kind "${kind}" --sky-tol-arcsec "${SKY_TOL_ARCSEC}" --outdir "${outdir}" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}" "${plot_flags[@]}" ${ORGANIZE_EXTRA_FLAGS}
+  ${FASTDUCC} aggregate_obs --obs-root "${obs_root}" --kind "${kind}" --sky-tol-arcsec "${SKY_TOL_ARCSEC}" --outdir "${outdir}" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}" "${pattern_flags[@]}" "${pol_flags[@]}" "${plot_flags[@]}" ${ORGANIZE_EXTRA_FLAGS}
 done
 
 echo "[ObsAgg] Done: outputs in ${outdir}"

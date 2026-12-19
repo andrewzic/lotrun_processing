@@ -12,12 +12,14 @@ set -euo pipefail
 
 SBID=${SBID:-SB77974}
 DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+CONT_IMAGES_SUBDIR=${CONT_IMAGES_SUBDIR:-continuum_images}
+CONT_SRC_SUBDIR=${CONT_SRC_SUBDIR:-}
 
 # -----------------------------------------------------
 
 src_root="${DATA_ROOT}/${SBID}"
 
-dst_dir="${src_root}/continuum_images"
+dst_dir="${src_root}/${CONT_IMAGES_SUBDIR}"
 mkdir -p "${dst_dir}"
 
 shopt -s nullglob
@@ -26,7 +28,11 @@ for beam in $(seq 0 35); do
     printf -v beam2 "%02d" "${beam}"
 
     # Gather all candidate selfcal images for this beam
-    candidates=( "${src_root}"/cont_combined/*"beam${beam2}"*selfcal_*_img-MFS-image.fits "${src_root}"/continuum_visibilities/*"beam${beam2}"*selfcal_*_img-MFS-image.fits "${src_root}"/*"beam${beam2}"*selfcal_*_img-MFS-image.fits )
+    if [[ -n "${CONT_SRC_SUBDIR}" ]]; then
+        candidates=( "${src_root}/${CONT_SRC_SUBDIR}"/*"beam${beam2}"*selfcal_*_img-MFS-image.fits )
+    else
+        candidates=( "${src_root}"/cont_combined/*"beam${beam2}"*selfcal_*_img-MFS-image.fits "${src_root}"/continuum_visibilities/*"beam${beam2}"*selfcal_*_img-MFS-image.fits "${src_root}"/*"beam${beam2}"*selfcal_*_img-MFS-image.fits )
+    fi
 
    if (( ${#candidates[@]} == 0 )); then
         echo "Beam ${beam2}: no selfcal images found, skipping."

@@ -337,9 +337,12 @@ FD_ENABLE_VAR_OBS="1"   # 1 to enable whole per-obs variance search; 0 to disabl
 
 # FastDUCC algorithm and worker settings
 FD_CHUNK_SIZE="256"
-FD_CORR_MODE="single"
-FD_BASIS="linear"
-FD_SINGLE_POL="XX"
+FD_CORR_MODE="${FD_CORR_MODE:-stokesI}"
+FD_BASIS="${FD_BASIS:-linear}"
+FD_SINGLE_POL="${FD_SINGLE_POL:-XX}"
+FD_CANDIDATES_DIR="${FD_CANDIDATES_DIR:-}"
+FD_CONTINUUM_DIR="${FD_CONTINUUM_DIR:-}"
+FD_DETECT_NEGATIVE="${FD_DETECT_NEGATIVE:-}"
 FD_NPIX_X="1920"
 FD_NPIX_Y="1920"
 FD_PIXSIZE_ARCSEC="4.4"
@@ -398,6 +401,7 @@ DS_CATALOGUE=""
 # 11. Utilities
 # =============================================================================
 RUN_COPY_CONTINUUM="${SCRIPT_DIR}/scripts/slurm/run_copy_continuum.sh"
+CONT_IMAGES_SUBDIR="${CONT_IMAGES_SUBDIR:-continuum_images_10s}"
 COPY_TIME="00:15:00"
 COPY_CPUS="1"
 COPY_MEM="2G"

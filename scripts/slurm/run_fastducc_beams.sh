@@ -42,12 +42,16 @@ if [[ "${PATTERN}" == *"continuum"* ]]; then
   [[ -z "${FD_LOCAL_BOX_SIZE:-}" || "${FD_LOCAL_BOX_SIZE}" == "64" ]] && FD_LOCAL_BOX_SIZE=128
   [[ -z "${FD_CHUNK_SIZE:-}" || "${FD_CHUNK_SIZE}" -gt 256 ]] && FD_CHUNK_SIZE=256
   [[ -z "${FD_SLURM_MEM:-}" || "${FD_SLURM_MEM}" == "32GB" || "${FD_SLURM_MEM}" == "24GB" || "${FD_SLURM_MEM}" == "22GB" ]] && FD_SLURM_MEM="64GB"
+  [[ -z "${FD_GPU_C2R_BATCH_SIZE:-}" || "${FD_GPU_C2R_BATCH_SIZE}" -gt 16 ]] && FD_GPU_C2R_BATCH_SIZE=16
 fi
 
 FD_CHUNK_SIZE="${FD_CHUNK_SIZE:-512}"
 FD_CORR_MODE="${FD_CORR_MODE:-single}"
 FD_BASIS="${FD_BASIS:-linear}"
 FD_SINGLE_POL="${FD_SINGLE_POL:-XX}"
+FD_CANDIDATES_DIR="${FD_CANDIDATES_DIR:-}"
+FD_CONTINUUM_DIR="${FD_CONTINUUM_DIR:-}"
+FD_DETECT_NEGATIVE="${FD_DETECT_NEGATIVE:-}"
 FD_NPIX_X="${FD_NPIX_X:-384}"
 FD_NPIX_Y="${FD_NPIX_Y:-384}"
 FD_PIXSIZE_ARCSEC="${FD_PIXSIZE_ARCSEC:-22.0}"
@@ -174,8 +178,17 @@ for ms in "${msnames[@]}"; do
     --slurm-cores-per-worker "${FD_SLURM_CORES_PER_WORKER}"
     --slurm-mem "${FD_SLURM_MEM}"
     --slurm-walltime "${FD_WORKER_TIME}"
-    --continuum-dir "${root}/continuum_images/"
+    --continuum-dir "${FD_CONTINUUM_DIR:-${root}/continuum_images/}"
   )
+
+  if [[ -n "${FD_CANDIDATES_DIR}" ]]; then
+    cmd+=( --candidates-dir "${FD_CANDIDATES_DIR}" )
+  fi
+  if [[ "${FD_DETECT_NEGATIVE}" == "1" || "${FD_DETECT_NEGATIVE}" == "true" || "${FD_DETECT_NEGATIVE}" == "True" ]]; then
+    cmd+=( --detect-negative )
+  elif [[ "${FD_DETECT_NEGATIVE}" == "0" || "${FD_DETECT_NEGATIVE}" == "false" || "${FD_DETECT_NEGATIVE}" == "False" ]]; then
+    cmd+=( --no-detect-negative )
+  fi
 
   if [[ -n "${FD_NO_VAR_SEARCH}" ]]; then
     cmd+=( --no-var-search )
