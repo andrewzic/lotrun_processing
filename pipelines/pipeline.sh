@@ -25,6 +25,7 @@ for arg in "$@"; do
     VERBOSE=*) VERBOSE="${arg#VERBOSE=}" ;;
     NO_SYMLINK=*) NO_SYMLINK="${arg#NO_SYMLINK=}" ;;
     DRY_RUN=*) DRY_RUN="${arg#DRY_RUN=}" ;;
+    USE_CONTINUUM_SELFCAL=*) USE_CONTINUUM_SELFCAL_CLI="${arg#USE_CONTINUUM_SELFCAL=}" ;;
     FD_PLOT_CANDS_ONLY=*|PLOT_CANDS_ONLY=*) FD_PLOT_CANDS_ONLY_CLI="${arg#*=}" ;;
     FD_NO_VAR_SEARCH=*|NO_VAR_SEARCH=*) FD_NO_VAR_SEARCH_CLI="${arg#*=}" ;;
     FD_NO_BOX_SEARCH=*|NO_BOX_SEARCH=*) FD_NO_BOX_SEARCH_CLI="${arg#*=}" ;;
@@ -92,6 +93,9 @@ if [[ "${CONFIG_LOADED}" == "1" ]]; then
     if [[ -n "${BEAMS:-}" ]]; then
       ARRAY_SPEC="${BEAMS}"
     fi
+    if [[ -n "${USE_CONTINUUM_SELFCAL_CLI+x}" ]]; then
+      USE_CONTINUUM_SELFCAL="${USE_CONTINUUM_SELFCAL_CLI}"
+    fi
 else
   if [[ "${SHOW_HELP}" == "1" ]]; then
     SC_INDEX=(1 2 3 4 5 6 7)
@@ -124,9 +128,23 @@ FORCE_SYMLINK="${FORCE_SYMLINK:-0}"
 NO_DOWNLOAD="${NO_DOWNLOAD:-0}"
 
 
+USE_CONTINUUM_SELFCAL="${USE_CONTINUUM_SELFCAL:-0}"
+if [[ -n "${USE_CONTINUUM_SELFCAL_CLI+x}" ]]; then
+  USE_CONTINUUM_SELFCAL="${USE_CONTINUUM_SELFCAL_CLI}"
+fi
+
 __DRY_JID_SEQ="${DRY_FAKE_START:-490000}"
 
-last_idx="${SC_INDEX[$((${#SC_INDEX[@]}-1))]}"
+if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
+  last_idx="${CONTINUUM_SELFCAL_INDEX:-1}"
+  final_img_tag="selfcal_${last_idx}"
+  active_caltable_dir="${CONTINUUM_ADAPTED_CALTABLE_DIR:-caltables_from_continuum}"
+else
+  last_idx="${SC_INDEX[$((${#SC_INDEX[@]}-1))]}"
+  final_img_tag="${IMG_TAGS[${last_idx}]}"
+  active_caltable_dir="${CONT_CALTABLE_DIR:-caltables}"
+fi
+
 if [[ -n "${CONCAT_NATIVE_INPUT_PATTERN:-}" ]]; then
   CONCAT_NATIVE_INPUT_PATTERN="${CONCAT_NATIVE_INPUT_PATTERN/G6/G${last_idx}}"
 fi
@@ -163,27 +181,41 @@ declare -ag PIPELINE_STAGES=(
   "average"
   "flag_avg"
   "concat"
-  "wsclean_initial_scratch"
-  "eyepatch_initial_scratch"
 )
-for r in "${!SC_INDEX[@]}"; do
-  img_tag="${IMG_TAGS[$((r+1))]}"
-  PIPELINE_STAGES+=( "wsclean_${img_tag}" "eyepatch_${img_tag}" "selfcal_${img_tag}" )
+if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
+  PIPELINE_STAGES+=(
+    "applycal_cont_selfcal"
+    "wsclean_cont_selfcal_init"
+    "flintmask_cont_selfcal"
+    "wsclean_cont_selfcal_final"
+    "copy_continuum"
+  )
+else
+  PIPELINE_STAGES+=(
+    "wsclean_initial_scratch"
+    "eyepatch_initial_scratch"
+  )
+  for r in "${!SC_INDEX[@]}"; do
+    img_tag="${IMG_TAGS[$((r+1))]}"
+    PIPELINE_STAGES+=( "wsclean_${img_tag}" "eyepatch_${img_tag}" "selfcal_${img_tag}" )
 
-  do_flag=0
-  if [[ "${SC_CALMODE[$r]:-}" == "ap" ]]; then
-    do_flag=1
-  elif [[ "${SC_CALMODE[$((r+1))]:-}" == "ap" ]]; then
-    do_flag=1
-  fi
-  if (( do_flag == 1 )); then
-    PIPELINE_STAGES+=( "flag_selfcal_${img_tag}" )
-  fi
-done
+    do_flag=0
+    if [[ "${SC_CALMODE[$r]:-}" == "ap" ]]; then
+      do_flag=1
+    elif [[ "${SC_CALMODE[$((r+1))]:-}" == "ap" ]]; then
+      do_flag=1
+    fi
+    if (( do_flag == 1 )); then
+      PIPELINE_STAGES+=( "flag_selfcal_${img_tag}" )
+    fi
+  done
+  PIPELINE_STAGES+=(
+    "wsclean_${IMG_TAGS[${last_idx}]}_final"
+    "copy_continuum"
+    "eyepatch_${IMG_TAGS[${last_idx}]}_final"
+  )
+fi
 PIPELINE_STAGES+=(
-  "wsclean_${IMG_TAGS[${last_idx}]}_final"
-  "copy_continuum"
-  "eyepatch_${IMG_TAGS[${last_idx}]}_final"
   "uvsub_concat"
   "applycal_native"
   "predict_native"
@@ -218,6 +250,7 @@ if [[ "${SHOW_HELP}" == "1" ]]; then
   echo "  VERBOSE       Set to 1 to echo submitted command name and job ID to stderr (default: 0)"
   echo "  NO_SYMLINK    Set to 1 to disable uvfits symlinking (default: 0)"
   echo "  DRY_RUN       Set to 1 to simulate submission without actually submitting (default: 0)"
+  echo "  USE_CONTINUUM_SELFCAL  Set to 1 to apply continuum scienceData selfcal tables instead of CRACO selfcal loop (default: 0)"
   echo "  FD_PLOT_CANDS_ONLY  Set to 1 to only plot candidates in FastDUCC (default: 0)"
   echo "  FD_NO_VAR_SEARCH    Set to 1 to disable variance search in FastDUCC (default: 0)"
   echo "  FD_NO_BOX_SEARCH    Set to 1 to disable box search in FastDUCC (default: 0)"
@@ -349,7 +382,7 @@ else
 fi
 
 # Determine BIGARRAY_SPEC from the number of UVFITS matching UVFITS_PATTERN
-n=$( ls -1d "${DATA_ROOT}/${SBID}"/${UVFITS_PATTERN} | wc -l )
+n=$( ls -1d "${DATA_ROOT}/${SBID}"/${UVFITS_PATTERN} 2>/dev/null | wc -l || true )
 BIGARRAY_SPEC="0-$((n>0 ? n-1 : 0))"
 
 # 2) import uvfits
@@ -403,6 +436,56 @@ jid_cat=$( sbatch_submit "concat" "${CONCAT_CONT_TIME}" "${CONCAT_CPUS}" "${CONC
            PYTHON="${CONCAT_PYTHON}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${CONCAT_SCRIPT}" )
 jid_cat=$(chain "$jid_cat" "concat")
 
+if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
+  # -------------------- Continuum scienceData Selfcal Transfer --------------------
+  # 1) Adapt & apply continuum scienceData G1..GN caltables to averaged CRACO MS
+  jid_cont_apply=$( sbatch_submit "applycal_cont_selfcal" "${APPLY_CONT_SELFCAL_TIME:-00:45:00}" "${APPLY_CONT_SELFCAL_CPUS:-4}" "${APPLY_CONT_SELFCAL_MEM:-8G}" "${ARRAY_SPEC}" "${RUN_APPLY_CONT_SELFCAL:-${SCRIPT_DIR}/scripts/slurm/run_apply_continuum_selfcal_beams.sh}" "${jid_cat}" \
+                    SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" \
+                    SOURCE_CAL_DIR="${CONTINUUM_CALTABLE_DIR:-continuum_visibilities/caltables}" \
+                    OUTPUT_CAL_DIR="${CONT_OUT_SUBDIR}/${active_caltable_dir}" \
+                    INDEX="${last_idx}" \
+                    APPLYMODE="${CONTINUUM_SELFCAL_APPLYMODE:-calflag}" \
+                    TIME_INTERP="${CONTINUUM_SELFCAL_TIME_INTERP:-linear}" \
+                    FREQ_INTERP="${CONTINUUM_SELFCAL_FREQ_INTERP:-nearest}" \
+                    FLINT_CASA_SIF="${FLINT_CASA_SIF}" BIND_SRC="${BIND_SRC}" \
+                    SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLY_CONT_SELFCAL_SCRIPT:-${SCRIPT_DIR}/src/casa/adapt_continuum_caltables.py}" )
+  jid_cont_apply=$(chain "$jid_cont_apply" "applycal_cont_selfcal")
+
+  # 2) Initial image of continuum-selfcal-calibrated CRACO averaged MS
+  cont_wsclean_init_opts="${CONTINUUM_SELFCAL_WSCLEAN_INIT_OPTS:-${WSCLEAN_OPTS[0]}}"
+  jid_cont_img_init=$( sbatch_submit "wsclean_cont_selfcal_init" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_cont_apply}" \
+                       SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
+                       IMG_TAG="cont_selfcal_init" INDEX="${last_idx}" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${cont_wsclean_init_opts}" IGNORE_QC_FAIL="1" )
+  jid_cont_img_init=$(chain "$jid_cont_img_init" "wsclean_cont_selfcal_init")
+
+  # 3) Flint mask generation from initial image
+  jid_cont_fm=$( sbatch_submit "flintmask_cont_selfcal" "${CONT_SELFCAL_FM_TIME:-00:15:00}" "${CONT_SELFCAL_FM_CPUS:-1}" "${CONT_SELFCAL_FM_MEM:-2G}" "${ARRAY_SPEC}" "${RUN_CONT_SELFCAL_FLINTMASK:-${SCRIPT_DIR}/scripts/slurm/run_flintmask_beams.sh}" "${jid_cont_img_init}" \
+                 SELFCAL="1" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" IMG_TAG="cont_selfcal_init" INDEX="${last_idx}" \
+                 FLOOD_FILL_POSITIVE_SEED_CLIP="${CONT_SELFCAL_SEED_CLIP:-1.1}" \
+                 FLOOD_FILL_POSITIVE_FLOOD_CLIP="${CONT_SELFCAL_FLOOD_CLIP:-0.7}" \
+                 FLOOD_FILL_MAC_BOX_SIZE="${CONT_SELFCAL_MAC_BOX_SIZE:-350}" \
+                 BEAM_SHAPE_ERODE_MIN_RESPONSE="${CONT_SELFCAL_BEAM_ERODE_MIN_RESPONSE:-0.75}" \
+                 IGNORE_QC_FAIL="1" )
+  jid_cont_fm=$(chain "$jid_cont_fm" "flintmask_cont_selfcal")
+
+  # 4) Final deep image using generated Flint mask (produces continuum image + model/sources for uvsub)
+  cont_wsclean_final_opts="${CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS:-${WSCLEAN_OPTS[7]}}"
+  jid_img_final=$( sbatch_submit "wsclean_cont_selfcal_final" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_cont_fm}" \
+                   SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
+                   IMG_TAG="${final_img_tag}" INDEX="${last_idx}" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${cont_wsclean_final_opts}" \
+                   FITS_MASK_TAG="cont_selfcal_init" FITS_MASK_INDEX="${last_idx}" \
+                   KEEP_RESIDUALS=1 IGNORE_QC_FAIL="1" )
+  jid_img_final=$(chain "$jid_img_final" "wsclean_cont_selfcal_final")
+
+  jid_cp_final=$(
+    sbatch_submit "copy_continuum" "${COPY_TIME}" "${COPY_CPUS}" "${COPY_MEM}" \
+      "${ARRAY_SPEC}" "${RUN_COPY_CONTINUUM}" "${jid_img_final}" \
+      SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" CONT_SRC_SUBDIR="${CONT_OUT_SUBDIR}"
+  )
+  jid_cp_final=$(chain "$jid_cp_final" "copy_continuum")
+
+  jid_pre_uvsub="${jid_img_final}"
+else
 # -------------------- Imaging / Mask / Predict / Selfcal (looped) --------------------
 # We operate on concatenated MS: *beam{beam:02d}.avg.calB0.ms
 # Initial scratch image/mask/predict before the rounds loop
@@ -520,6 +603,8 @@ jid_fm_final=$( sbatch_submit "eyepatch_${IMG_TAGS[${last_idx}]}_final" "${EP_TI
                 FLOOD_FILL_MAC_ADAPTIVE_STEP_FACTOR="${EYEPATCH_MAC_ADAPTIVE_STEP_FACTOR[${final_stage_idx}]}" \
                 IGNORE_QC_FAIL="1" )
 jid_fm_final=$(chain "$jid_fm_final" "eyepatch_${IMG_TAGS[${last_idx}]}_final")
+jid_pre_uvsub="${jid_fm_final}"
+fi
 
 # # Final predict from latest source list (concatenated)
 # jid_cb6=$( sbatch_submit "cb_predict" "${CB_TIME}" "${CB_CPUS}" "${CB_MEM}" "${ARRAY_SPEC}" "${RUN_CB}" "${jid_fm_final}" \
@@ -530,7 +615,7 @@ jid_fm_final=$(chain "$jid_fm_final" "eyepatch_${IMG_TAGS[${last_idx}]}_final")
 # jid_cb6=$(chain "$jid_cb6" "cb_${IMG_TAGS[${last_idx}]}")
 
 # UVSUB on concatenated self-cal result (original: G6 inputs + ext B0)
-jid_uvsub_concat=$( sbatch_submit "uvsub_concat" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_UVSUB}" "${jid_fm_final}" \
+jid_uvsub_concat=$( sbatch_submit "uvsub_concat" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_UVSUB}" "${jid_pre_uvsub}" \
                     SELFCAL="1" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${UVSUB_CONCAT_INPUT_PATTERN}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
                     BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="${last_idx}" EXTENSION="B0" \
                     OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
@@ -540,8 +625,8 @@ jid_uvsub_concat=$(chain "$jid_uvsub_concat" "uvsub_concat")
 jid_prev="$jid_uvsub_concat"
 
 #link caltables to native-res directory for applycal script
-_caltable_link="${CONT_OUT_ROOT}/${SBID}/${CONT_CALTABLE_DIR}"
-_caltable_src="${CONT_OUT_ROOT}/${SBID}/${CONT_OUT_SUBDIR}/${CONT_CALTABLE_DIR}"
+_caltable_link="${CONT_OUT_ROOT}/${SBID}/${active_caltable_dir}"
+_caltable_src="${CONT_OUT_ROOT}/${SBID}/${CONT_OUT_SUBDIR}/${active_caltable_dir}"
 if [[ "${DRY_RUN:-0}" == "1" ]]; then
   echo "DRY local: ln -sf ${_caltable_src} ${CONT_OUT_ROOT}/${SBID}" >&2
 else
@@ -559,13 +644,13 @@ fi
 applycal_pattern="${APPLYCAL_NATIVE_START_PATTERN}"
 jid_applycal=$( sbatch_submit "applycal_native" "${APPLYCAL_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_APPLYCAL}" "${jid_uvsub_concat}" \
                  SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${applycal_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" BIND_SRC="${BIND_SRC}" \
-                 SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLYCAL_SCRIPT}" CAL_DIR="${CONT_CALTABLE_DIR}" EXTENSION="G*" DELETE_PREVIOUS="" LAST_INDEX="${last_idx}" )
+                 SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLYCAL_SCRIPT}" CAL_DIR="${active_caltable_dir}" EXTENSION="G*" DELETE_PREVIOUS="" LAST_INDEX="${last_idx}" )
 jid_applycal=$(chain "$jid_applycal" "applycal_native")
 
 # Predict from 2h continuum model onto native res (pattern is last produced calG<last_idx>)
 # CB_NATIVE_INPUT_PATTERN="${applycal_pattern}"
 jid_predict_native=$( sbatch_submit "predict_native" "${CB_TIME}" "${CB_CPUS}" "${CB_MEM}" "${ARRAY_SPEC}" "${RUN_CB}" "${jid_applycal}" \
-                 SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${CB_NATIVE_INPUT_PATTERN}" IMG_TAG="${IMG_TAGS[${last_idx}]}" OUTPUT_COLUMN="${CB_OUTPUT_COLUMN}" \
+                 SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${CB_NATIVE_INPUT_PATTERN}" IMG_TAG="${final_img_tag}" OUTPUT_COLUMN="${CB_OUTPUT_COLUMN}" \
                  CB_SUBDIR="${CB_SUBDIR}" CB_SRCLIST_SUBDIR="${CB_SRCLIST_SUBDIR}" SOURCE_LIST_PATTERN="${CB_SOURCE_LIST_PATTERN}" INDEX="${last_idx}" NUM_WORKERS="${CB_NUM_WORKERS}" ROW_CHUNKS="${CB_ROW_CHUNKS}" MODEL_CHUNKS="${CB_MODEL_CHUNKS}" \
                  MEMORY_FRACTION="${CB_MEMORY_FRACTION}" CB_DISTRIBUTED="${CB_DISTRIBUTED}" CB_DASK_MODE="${CB_DASK_MODE}" \
                  CB_DASK_LOCAL_NWORKERS="${CB_DASK_LOCAL_NWORKERS}" CB_DASK_LOCAL_WORKER_CPUS="${CB_DASK_LOCAL_WORKER_CPUS}" CB_DASK_LOCAL_WORKER_MEM="${CB_DASK_LOCAL_WORKER_MEM}" \

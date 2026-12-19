@@ -62,10 +62,11 @@ fi
 if [[ -n "${FITS_MASK_TAG}" ]]; then
     
     mask_glob="${PATTERN//\{beam:02d\}/$beam2}"
-    if (( INDEX > 1 )); then
-	mask_glob2="${mask_glob/calB0/selfcal_$((INDEX-1))}"
-    mask_glob2="${mask_glob2/_averaged_cal.leakage/.selfcal_$((INDEX-1))}" #catch all for continuum
-    elif (( INDEX <= 1 )); then
+    mask_index="${FITS_MASK_INDEX:-$(( INDEX > 1 ? INDEX - 1 : 0 ))}"
+    if (( mask_index > 0 )); then
+	mask_glob2="${mask_glob/calB0/selfcal_${mask_index}}"
+    mask_glob2="${mask_glob2/_averaged_cal.leakage/.selfcal_${mask_index}}" #catch all for continuum
+    else
 	mask_glob2="${mask_glob}"
     fi
     

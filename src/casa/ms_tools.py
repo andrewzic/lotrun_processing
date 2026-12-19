@@ -206,6 +206,17 @@ def find_caltables(data_root: str, sbid: str, cal_dir: str, beam: int, extension
 
     # Search in cal_dir
     matches = sorted(glob.glob(os.path.join(root, f"*beam{beam:02d}*.{extension}")))
+    if extension == "G*":
+        g_re = re.compile(r"\.G(\d+)$")
+        indexed = []
+        for m in matches:
+            if not os.path.isdir(m):
+                continue
+            hit = g_re.search(os.path.basename(m.rstrip("/")))
+            if hit:
+                indexed.append((int(hit.group(1)), m))
+        indexed.sort(key=lambda pair: (pair[0], pair[1]))
+        matches = [p for _, p in indexed]
     if not matches:
         # Also check fallback locations for CRACO tables
         fallback_dirs = [
@@ -297,7 +308,14 @@ def get_timebin(msname: str) -> float:
 
     return timebin
 
-def run_applycal(msname: str, caltables: List[str], delete_previous: bool = False, output_extension: str = None, applymode: str = "calflag") -> str:
+def run_applycal(
+    msname: str,
+    caltables: List[str],
+    delete_previous: bool = False,
+    output_extension: str = None,
+    applymode: str = "calflag",
+    interp: str = None,
+) -> str:
     """
     Apply a calibration table to 'msname' and split the corrected data to a new MS
     labeled with '.cal{extension}.ms' where extension is determined from the highest
@@ -315,11 +333,22 @@ def run_applycal(msname: str, caltables: List[str], delete_previous: bool = Fals
     else:
         extension = determine_highest_extension(caltables)
     
-    time_interp = "nearest" if extension == "B0" else "linear"
-    freq_interp = "linear"
+    if interp is not None:
+        interp_mode = interp
+    elif extension == "B0":
+        interp_mode = "nearest,linear"
+    else:
+        interp_mode = "linear,nearest"
     from casatasks import applycal, split
-    print(f"applying caltables {caltables} to ms {msname} (applymode={applymode})")    
-    applycal(vis=msname, gaintable=caltables, interp=[time_interp, freq_interp]*len(caltables), applymode=applymode, calwt=False)
+    print(f"applying caltables {caltables} to ms {msname} (applymode={applymode}, interp={interp_mode})")
+    applycal(
+        vis=msname,
+        gaintable=caltables,
+        gainfield=[""] * len(caltables),
+        interp=[interp_mode] * len(caltables),
+        applymode=applymode,
+        calwt=False,
+    )
     
     output_extension = f".cal{extension}.ms"
     if "cal" in msname:

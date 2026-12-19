@@ -94,7 +94,7 @@ for ms in "${msnames[@]}"; do
     fits_image="${ms%.ms}.${IMG_TAG}_img-MFS-image.fits"
     if [[ ! -f "${fits_image}" ]]; then
 	echo "ERROR: MFS fits image not found for MS '${ms}': expected '${fits_image}'"
-	exit
+	exit 1
     fi
     echo "Deriving fits mask from MFS fits image ${fits_image}"
     # Execute flint_masking CLI inside environment

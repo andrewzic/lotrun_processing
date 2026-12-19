@@ -294,6 +294,40 @@ declare -ag SC_SOLINT=("480s" "300s" "120s" "30s" "600s" "300s" "120s")
 declare -ag SC_PREFIX=("selfcal1_p" "selfcal2_p" "selfcal3_p" "selfcal4_p" "selfcal5_ap" "selfcal6_ap" "selfcal7_ap")
 declare -ag SC_NSPWS=(4 4 4 4 4 4 4)
 
+# -----------------------------------------------------------------------------
+# Continuum scienceData Self-Calibration Transfer (optional)
+# -----------------------------------------------------------------------------
+# Set USE_CONTINUUM_SELFCAL="1" to adapt and apply existing continuum scienceData
+# selfcal tables (G1..GN) to CRACO visibilities instead of running the multi-round
+# CRACO imaging/selfcal loop.
+USE_CONTINUUM_SELFCAL="0"
+CONTINUUM_CALTABLE_DIR="continuum_visibilities/caltables"
+CONTINUUM_ADAPTED_CALTABLE_DIR="caltables_from_continuum"
+CONTINUUM_SELFCAL_INDEX="1"
+CONTINUUM_SELFCAL_APPLYMODE="calflag"
+CONTINUUM_SELFCAL_TIME_INTERP="linear"
+CONTINUUM_SELFCAL_FREQ_INTERP="nearest"
+
+RUN_APPLY_CONT_SELFCAL="${SCRIPT_DIR}/scripts/slurm/run_apply_continuum_selfcal_beams.sh"
+APPLY_CONT_SELFCAL_SCRIPT="${SCRIPT_DIR}/src/casa/adapt_continuum_caltables.py"
+APPLY_CONT_SELFCAL_CPUS="4"
+APPLY_CONT_SELFCAL_MEM="8G"
+APPLY_CONT_SELFCAL_TIME="00:45:00"
+
+# Initial and final deep WSClean options when USE_CONTINUUM_SELFCAL="1"
+CONTINUUM_SELFCAL_WSCLEAN_INIT_OPTS="${CONTINUUM_SELFCAL_WSCLEAN_INIT_OPTS:-"${WSCLEAN_OPTS[0]}"}"
+CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS="${CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS:-"${WSCLEAN_OPTS[7]}"}"
+
+# Flint mask wrapper and options for the continuum-selfcal imaging stage
+RUN_CONT_SELFCAL_FLINTMASK="${SCRIPT_DIR}/scripts/slurm/run_flintmask_beams.sh"
+CONT_SELFCAL_FM_CPUS="1"
+CONT_SELFCAL_FM_MEM="2G"
+CONT_SELFCAL_FM_TIME="00:15:00"
+CONT_SELFCAL_SEED_CLIP="1.1"
+CONT_SELFCAL_FLOOD_CLIP="0.7"
+CONT_SELFCAL_MAC_BOX_SIZE="350"
+CONT_SELFCAL_BEAM_ERODE_MIN_RESPONSE="0.75"
+
 # =============================================================================
 # 8. Prediction & UVSub
 # =============================================================================
