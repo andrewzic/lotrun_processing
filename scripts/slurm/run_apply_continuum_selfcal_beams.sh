@@ -16,10 +16,11 @@ module load apptainer
 # -------- User-configurable via --export --------
 SBID=${SBID:-SB82418}
 DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
-PATTERN=${PATTERN:-"cont_combined/*beam{beam:02d}.avg.calB0.ms"}
+PATTERN=${PATTERN:-"20????????????/*beam{beam:02d}*.20????????????.calB0.ms"}
 SOURCE_CAL_DIR=${SOURCE_CAL_DIR:-"continuum_visibilities/caltables"}
-OUTPUT_CAL_DIR=${OUTPUT_CAL_DIR:-"cont_combined/caltables_from_continuum"}
+OUTPUT_CAL_DIR=${OUTPUT_CAL_DIR:-"caltables_from_continuum"}
 INDEX=${INDEX:-1}
+OUTPUT_SUFFIX=${OUTPUT_SUFFIX:-"calG${INDEX}"}
 APPLYMODE=${APPLYMODE:-"calflag"}
 TIME_INTERP=${TIME_INTERP:-"linear"}
 FREQ_INTERP=${FREQ_INTERP:-"nearest"}
@@ -49,6 +50,7 @@ cmd=(
   --output-cal-dir "${OUTPUT_CAL_DIR}"
   --beam "${beam}"
   --index "${INDEX}"
+  --output-suffix "${OUTPUT_SUFFIX}"
   --applymode "${APPLYMODE}"
   --interp "${INTERP}"
 )

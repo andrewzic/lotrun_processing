@@ -818,15 +818,23 @@ def apply_adapted_caltables_to_ms(
     return outputvis
 
 
-def derive_output_ms_path(msname: str, index: int) -> str:
+def derive_output_ms_path(
+    msname: str,
+    index: int,
+    output_suffix: Optional[str] = None,
+) -> str:
     """
-    Derive the calibrated averaged MS path matching downstream selfcal naming
-    (e.g. ``*.avg.calB0.ms`` -> ``*.avg.selfcal_1.ms``).
+    Derive the calibrated MS path from ``msname``.
+
+    By default replaces ``.calB0.ms`` with ``.calG{index}.ms`` (or
+    ``.<output_suffix>.ms`` when ``output_suffix`` is supplied, e.g.
+    ``selfcal_1``).
     """
+    suffix = output_suffix if output_suffix else f"calG{index}"
     if ".calB0.ms" in msname:
-        return msname.replace(".calB0.ms", f".selfcal_{index}.ms")
+        return msname.replace(".calB0.ms", f".{suffix}.ms")
     if msname.endswith(".ms"):
-        return msname[:-3] + f".selfcal_{index}.ms"
+        return msname[:-3] + f".{suffix}.ms"
     raise ValueError(f"Unexpected MS filename (missing .ms suffix): {msname}")
 
 
@@ -841,7 +849,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--data-root", required=True, help="Root directory containing <SBID>")
     parser.add_argument(
         "--pattern",
-        default="cont_combined/*beam{beam:02d}.avg.calB0.ms",
+        default="20????????????/*beam{beam:02d}*.20????????????.calB0.ms",
         help="Relative MS glob under data-root/SBID",
     )
     parser.add_argument(
@@ -851,7 +859,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--output-cal-dir",
-        default="cont_combined/caltables_from_continuum",
+        default="caltables_from_continuum",
         help="Output directory for adapted CRACO caltables (relative to data-root/SBID or absolute)",
     )
     parser.add_argument("--beam", type=int, required=True, help="Beam index (0..35)")
@@ -859,7 +867,12 @@ def parse_args() -> argparse.Namespace:
         "--index",
         type=int,
         default=1,
-        help="Output selfcal index for output MS naming (default: 1 -> .selfcal_1.ms)",
+        help="Calibration index for output MS naming (default: 1 -> .calG1.ms)",
+    )
+    parser.add_argument(
+        "--output-suffix",
+        default=None,
+        help="Explicit output MS suffix replacing calB0 (default: calG<index>)",
     )
     parser.add_argument(
         "--applymode",
@@ -927,7 +940,7 @@ def main() -> None:
         return
 
     for msname in ms_list:
-        outputvis = derive_output_ms_path(msname, args.index)
+        outputvis = derive_output_ms_path(msname, args.index, output_suffix=args.output_suffix)
         apply_adapted_caltables_to_ms(
             msname=msname,
             caltables=adapted_tables,

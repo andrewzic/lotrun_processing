@@ -298,9 +298,17 @@ declare -ag SC_NSPWS=(4 4 4 4 4 4 4)
 # Continuum scienceData Self-Calibration Transfer (optional)
 # -----------------------------------------------------------------------------
 # Set USE_CONTINUUM_SELFCAL="1" to adapt and apply existing continuum scienceData
-# selfcal tables (G1..GN) to CRACO visibilities instead of running the multi-round
-# CRACO imaging/selfcal loop.
+# selfcal tables (G1..GN) directly to native-resolution CRACO scans instead of
+# running the multi-round CRACO imaging/selfcal loop.
+#
+# CONTINUUM_SELFCAL_IMAGE_MODE controls continuum imaging + uvsub after native applycal:
+#   - "averaged": average calibrated native scans -> concat -> init image -> Flint mask
+#                 -> final deep image -> predict model into native scans -> uvsub -> concat_native
+#   - "native":   concat calibrated native scans -> init image -> Flint mask -> final deep
+#                 image (populates MODEL_DATA directly on native_combined MS) -> uvsub_native
+#                 (no averaging or separate predict stage)
 USE_CONTINUUM_SELFCAL="0"
+CONTINUUM_SELFCAL_IMAGE_MODE="averaged"
 CONTINUUM_CALTABLE_DIR="continuum_visibilities/caltables"
 CONTINUUM_ADAPTED_CALTABLE_DIR="caltables_from_continuum"
 CONTINUUM_SELFCAL_INDEX="1"
@@ -312,11 +320,14 @@ RUN_APPLY_CONT_SELFCAL="${SCRIPT_DIR}/scripts/slurm/run_apply_continuum_selfcal_
 APPLY_CONT_SELFCAL_SCRIPT="${SCRIPT_DIR}/src/casa/adapt_continuum_caltables.py"
 APPLY_CONT_SELFCAL_CPUS="4"
 APPLY_CONT_SELFCAL_MEM="8G"
-APPLY_CONT_SELFCAL_TIME="00:45:00"
+APPLY_CONT_SELFCAL_TIME="01:30:00"
 
 # Initial and final deep WSClean options when USE_CONTINUUM_SELFCAL="1"
 CONTINUUM_SELFCAL_WSCLEAN_INIT_OPTS="${CONTINUUM_SELFCAL_WSCLEAN_INIT_OPTS:-"${WSCLEAN_OPTS[0]}"}"
 CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS="${CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS:-"${WSCLEAN_OPTS[7]}"}"
+# Resources for WSClean when CONTINUUM_SELFCAL_IMAGE_MODE="native"
+CONT_SELFCAL_NATIVE_WSCLEAN_MEM="20G"
+CONT_SELFCAL_NATIVE_WSCLEAN_TIME="02:00:00"
 
 # Flint mask wrapper and options for the continuum-selfcal imaging stage
 RUN_CONT_SELFCAL_FLINTMASK="${SCRIPT_DIR}/scripts/slurm/run_flintmask_beams.sh"

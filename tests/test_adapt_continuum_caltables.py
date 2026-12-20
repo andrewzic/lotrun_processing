@@ -160,8 +160,12 @@ class TestDiscoveryAndNaming:
         assert found_flag == str(flag_file)
 
     def test_derive_output_ms_path(self):
-        p = "/data/SB82418/cont_combined/cracoData.SB82418.beam00.avg.calB0.ms"
+        p = "/data/SB82418/20260220224148/cracoData.SB82418.beam00.20260220224148.calB0.ms"
         assert (
             derive_output_ms_path(p, 1)
-            == "/data/SB82418/cont_combined/cracoData.SB82418.beam00.avg.selfcal_1.ms"
+            == "/data/SB82418/20260220224148/cracoData.SB82418.beam00.20260220224148.calG1.ms"
+        )
+        assert (
+            derive_output_ms_path(p, 1, output_suffix="selfcal_1")
+            == "/data/SB82418/20260220224148/cracoData.SB82418.beam00.20260220224148.selfcal_1.ms"
         )
