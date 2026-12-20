@@ -33,6 +33,7 @@ PLOT_DIR=${PLOT_DIR:-"plots"}
 APPLY_CALWT=${APPLY_CALWT:-"True"}
 NSPWS=${NSPWS:-16}
 SC_UVRANGE=${SC_UVRANGE:-">200m"}
+USE_SELFCAL_0=${USE_SELFCAL_0:-0}
 # ---------------------------------------------------------------------------
 
 module load apptainer
@@ -72,5 +73,6 @@ for ms in "${msnames[@]}"; do
       $( [[ -n "${PARANG}" ]] && echo "--parang" ) \
       --apply-calwt "${APPLY_CALWT}" \
       --nspws "${NSPWS}" \
-      --uvrange "${SC_UVRANGE}"
+      --uvrange "${SC_UVRANGE}" \
+      $( [[ "${USE_SELFCAL_0}" == "1" ]] && echo "--start-from-selfcal0" )
 done

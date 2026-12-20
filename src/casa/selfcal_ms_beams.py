@@ -34,6 +34,11 @@ def parse_args():
     p.add_argument("--apply-calwt", type=str, default="False", help="applycal calwt flag (True/False).")
     p.add_argument("--nspws", type=int, default=16, help="Number of spectral windows to split into for calibration.")
     p.add_argument("--uvrange", type=str, default=">200m", help="CASA uvrange arg for gaincal (e.g. '' for blank, '>200m'")
+    p.add_argument(
+        "--start-from-selfcal0",
+        action="store_true",
+        help="For index=1, read selfcal_0.ms produced by initial sky-model selfcal instead of the un-selfcalibrated MS.",
+    )
     return p.parse_args()
 
 def main():
@@ -53,8 +58,18 @@ def main():
     flag_file = os.path.join(os.path.dirname(ms), f"beam{int(beam_id):02d}_selfcal_failed.flag")
     
     print(f"[{datetime.now().isoformat()}] RUNNING SELF CALIBRATION: ms={ms}; INDEX={index}; solint={solint}; nspws={args.nspws}")
-    if args.index == 1:
+    if args.index == 0:
         old_ms = args.ms
+    elif args.index == 1:
+        if args.start_from_selfcal0:
+            if "cracoData" in args.ms:
+                old_ms = args.ms.replace(".calB0.ms", ".selfcal_0.ms")
+            elif "scienceData" in args.ms:
+                old_ms = args.ms.replace("_averaged_cal.leakage.ms", ".selfcal_0.ms")
+            else:
+                raise ValueError(f"Unrecognised MS naming convention: {args.ms}")
+        else:
+            old_ms = args.ms
     elif args.index > 1:
         if "cracoData" in args.ms:
             # craco data
@@ -62,8 +77,10 @@ def main():
         elif "scienceData" in args.ms:
             # continuum data is already bp calibrated and ends with _averaged_cal.leakage.ms
             old_ms = args.ms.replace("_averaged_cal.leakage.ms", f".selfcal_{args.index-1}.ms")
+        else:
+            raise ValueError(f"Unrecognised MS naming convention: {args.ms}")
     else:
-        raise ValueError(f"{args.index} make nossensens")
+        raise ValueError(f"Invalid self-calibration index: {args.index}")
     
     if "cracoData" in args.ms:
         # craco data
@@ -146,7 +163,7 @@ def main():
             apply_gain(old_ms, new_ms, caltables, args)
 
     if not qc_passed:
-        print(f"[{datetime.now().isoformat()}] selfcal failed quality control check! Writing flag file {flag_file} and copying MS.")
+        print(f"[{datetime.now().isoformat()}] selfcal failed quality control check! Copying MS forward.")
         
         # Move the bad caltable to a 'bad' subdirectory
         if os.path.exists(caltable):
@@ -161,7 +178,17 @@ def main():
             except Exception as e:
                 print(f"Warning: Failed to move bad caltable to bad/ directory: {e}. Nuking the bad caltable instead.")
                 remove_ms_safely(caltable, ignore_errors=True)
-                
+
+        # Round 0 (sky-model astrometric calibration) is non-fatal: fall back to
+        # the input MS without writing the global selfcal failure flag so
+        # subsequent imaging self-calibration rounds (1..N) still execute.
+        if index == 0:
+            print(f"[{datetime.now().isoformat()}] Round 0 sky-model selfcal QC failed; falling back to uncalibrated copy {old_ms} -> {new_ms} so imaging selfcal rounds can proceed.")
+            remove_ms_safely(new_ms)
+            shutil.copytree(old_ms, new_ms)
+            print(f"[{datetime.now().isoformat()}] Copy complete: {old_ms} -> {new_ms}")
+            return
+
         last_tag = f"selfcal_{index-1}" if index > 1 else "initial_scratch"
         try:
             os.makedirs(os.path.dirname(os.path.abspath(flag_file)), exist_ok=True)

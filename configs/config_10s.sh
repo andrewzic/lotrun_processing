@@ -81,6 +81,7 @@ DRY_PRINT_CMDS="${DRY_PRINT_CMDS:-1}"
 USE_CONTAINER="${USE_CONTAINER:-False}" # Set to "True" to run via the casacore SIF container, or "False" to run via local venv
 FLINT_WSCLEAN_SIF="${CONTAINER_DIR}/flint-containers_wsclean.sif"
 FLINT_CASA_SIF="${CONTAINER_DIR}/flint-containers_casa.sif"
+FLINT_CALIBRATE_SIF="${CONTAINER_DIR}/flint-containers_calibrate.sif"
 CRYSTALBALL_SIF="${CONTAINER_DIR}/casacore.sif"
 
 # -------------------- General Parameters ----------------
@@ -251,6 +252,65 @@ declare -ag SC_CALMODE=("p" "p" "p" "p" "ap" "ap")
 declare -ag SC_SOLINT=("480s" "300s" "120s" "30s" "600s" "300s")
 declare -ag SC_PREFIX=("selfcal1_p" "selfcal2_p" "selfcal3_p" "selfcal4_p" "selfcal5_ap" "selfcal6_ap")
 declare -ag SC_NSPWS=(8 8 8 8 8 8)
+
+# -----------------------------------------------------------------------------
+# Initial Sky-Model Self-Calibration (Round 0, opt-in)
+# -----------------------------------------------------------------------------
+# Set ENABLE_SKYMODEL_SELFCAL="1" and point SKYMODEL_CATALOGUE_PATH to a
+# reference catalogue (e.g. RACS-low 3) to run a phase-only astrometric
+# self-calibration round (G0 -> selfcal_0.ms) before initial_scratch imaging.
+ENABLE_SKYMODEL_SELFCAL="0"
+RUN_SKYMODEL_SELFCAL="${SCRIPT_DIR}/scripts/slurm/run_skymodel_selfcal_beams.sh"
+SKYMODEL_SCRIPT="${SCRIPT_DIR}/src/skymodel/skymodel_predict.py"
+SKYMODEL_CPUS="4"
+SKYMODEL_MEM="16G"
+SKYMODEL_TIME="01:00:00"
+
+# Reference catalogue settings (defaults match CASDA RACS VOTable/FITS schema;
+# RACS-low 3 reference frequency is 943.5 MHz, RACS-low 1 is 887.5 MHz, RACS-mid 1 is 1367.5 MHz)
+SKYMODEL_CATALOGUE_PATH=""
+SKYMODEL_CATALOGUE_FREQ="943.5e6"
+SKYMODEL_CATALOGUE_FREQ_COL=""
+SKYMODEL_CATALOGUE_FREQ_UNIT="Hz"
+SKYMODEL_CATALOGUE_RA_COL="RA"
+SKYMODEL_CATALOGUE_DEC_COL="Dec"
+SKYMODEL_CATALOGUE_RADEC_UNIT="deg"
+SKYMODEL_CATALOGUE_FLUX_COL="Total_flux"
+SKYMODEL_CATALOGUE_FLUX_UNIT="mJy"
+SKYMODEL_CATALOGUE_NAME_COL="Name"
+SKYMODEL_CATALOGUE_MAJ_COL="DC_Maj_axis"
+SKYMODEL_CATALOGUE_MIN_COL="DC_Min_axis"
+SKYMODEL_CATALOGUE_PA_COL="DC_PA"
+SKYMODEL_CATALOGUE_SHAPE_UNIT="arcsec"
+SKYMODEL_CATALOGUE_SIZES_DECONVOLVED="true"
+SKYMODEL_CATALOGUE_PSF_MAJ_COL=""
+SKYMODEL_CATALOGUE_PSF_MIN_COL=""
+SKYMODEL_CATALOGUE_PSF_PA_COL=""
+SKYMODEL_CATALOGUE_ALPHA_COL=""
+SKYMODEL_CATALOGUE_BETA_COL=""
+
+# Optional named flint catalogue fallback (used only when SKYMODEL_CATALOGUE_PATH is empty)
+SKYMODEL_REF_CAT_DIR=""
+SKYMODEL_REF_NAME=""
+
+# Primary beam, selection cuts, and visibility prediction backend
+# SKYMODEL_HOLOFILE="auto" discovers ${DATA_ROOT}/${SBID}/LinmosBeamImages/akpb.*.cube.fits
+SKYMODEL_HOLOFILE="auto"
+SKYMODEL_HOLOGRAPHY_TAPER="true"
+SKYMODEL_ROTATE_PA="true"
+SKYMODEL_ASSUMED_ALPHA="-0.83"
+SKYMODEL_ASSUMED_BETA="0.0"
+SKYMODEL_FLUX_CUTOFF="0.02"
+SKYMODEL_FWHM_SCALE_CUTOFF="1.0"
+SKYMODEL_WRITE_DS9_REGION="false"
+SKYMODEL_PREDICT_MODE="auto"   # 'auto' (addmodel for 4-pol, dft for 1/2-pol), 'addmodel', or 'dft'
+
+# Round 0 phase-only CASA gaincal parameters
+SKYMODEL_SC_SOLINT="60s"
+SKYMODEL_SC_MINSNR="0.0"
+SKYMODEL_SC_UVRANGE=">200m"
+SKYMODEL_SC_NSPWS="1"
+SKYMODEL_SC_PREFIX="selfcal0_skymodel_p"
 
 # =============================================================================
 # 8. Predict & UVSub

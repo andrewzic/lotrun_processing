@@ -21,6 +21,7 @@ EYEPATCH_SIF=${EYEPATCH_SIF:-${CRYSTALBALL_SIF}}
 BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
 IMG_TAG=${IMG_TAG:-"initial"}
 INDEX=${INDEX:-0}
+USE_SELFCAL_0=${USE_SELFCAL_0:-0}
 SELFCAL=${SELFCAL:-1}
 IGNORE_QC_FAIL=${IGNORE_QC_FAIL:-0}
 
@@ -78,7 +79,7 @@ printf -v beam2 "%02d" "${beam}"
 root="${DATA_ROOT}/${SBID}"
 glob="${PATTERN//\{beam:02d\}/$beam2}"
 if (( SELFCAL == 1 )); then
-    if (( INDEX > 0 )); then
+    if (( INDEX > 0 )) || [[ "${USE_SELFCAL_0}" == "1" ]]; then
         glob2="${glob/calB0/selfcal_${INDEX}}"
         glob2="${glob2/_averaged_cal.leakage/.selfcal_${INDEX}}" # catch all for continuum    
     else

@@ -21,6 +21,7 @@ WSCLEAN_OPTS=${WSCLEAN_OPTS:-"-save-source-list -mgain 0.8 -multiscale -multisca
 FITS_MASK_TAG=${FITS_MASK_TAG:-}
 IMG_TAG=${IMG_TAG:-"initial"}
 INDEX=${INDEX:-0}
+USE_SELFCAL_0=${USE_SELFCAL_0:-0}
 DELETE_TEMP_IMGS=${DELETE_TEMP_IMGS:-1}
 KEEP_RESIDUALS=${KEEP_RESIDUALS:-0}
 KEEP_DIRTY=${KEEP_DIRTY:-0}
@@ -41,7 +42,7 @@ beam="${SLURM_ARRAY_TASK_ID}"
 printf -v beam2 "%02d" "${beam}"
 root="${DATA_ROOT}/${SBID}"
 glob="${PATTERN//\{beam:02d\}/$beam2}"
-if (( INDEX > 0 )); then
+if (( INDEX > 0 )) || [[ "${USE_SELFCAL_0}" == "1" ]]; then
     glob2="${glob/calB0/selfcal_${INDEX}}"
     glob2="${glob2/_averaged_cal.leakage/.selfcal_${INDEX}}" #catch all for continuum
 else
@@ -63,7 +64,7 @@ if [[ -n "${FITS_MASK_TAG}" ]]; then
     
     mask_glob="${PATTERN//\{beam:02d\}/$beam2}"
     mask_index="${FITS_MASK_INDEX:-$(( INDEX > 1 ? INDEX - 1 : 0 ))}"
-    if (( mask_index > 0 )); then
+    if (( mask_index > 0 )) || [[ "${USE_SELFCAL_0}" == "1" ]]; then
 	mask_glob2="${mask_glob/calB0/selfcal_${mask_index}}"
     mask_glob2="${mask_glob2/_averaged_cal.leakage/.selfcal_${mask_index}}" #catch all for continuum
     else
@@ -97,7 +98,7 @@ do
         outname="${msname%.ms}.${IMG_TAG}_img"
         
         # Construct the last successful MS / image prefix
-        if (( LAST_SUCCESSFUL_INDEX > 0 )); then
+        if (( LAST_SUCCESSFUL_INDEX > 0 )) || [[ "${USE_SELFCAL_0}" == "1" ]]; then
             last_msname="${msname/selfcal_${INDEX}/selfcal_${LAST_SUCCESSFUL_INDEX}}"
         else
             if [[ "${PATTERN}" == *"_averaged_cal.leakage"* ]]; then
@@ -140,7 +141,7 @@ do
 	    LAST_SUCCESSFUL_INDEX=$(grep 'LAST_SUCCESSFUL_INDEX=' "${flag_file}" | cut -d= -f2)
 	    LAST_SUCCESSFUL_TAG=$(grep 'LAST_SUCCESSFUL_TAG=' "${flag_file}" | cut -d= -f2)
 	    
-	    if (( LAST_SUCCESSFUL_INDEX > 0 )); then
+	    if (( LAST_SUCCESSFUL_INDEX > 0 )) || [[ "${USE_SELFCAL_0}" == "1" ]]; then
 	        last_mask_msname="${mask_msname/selfcal_$((INDEX-1))/selfcal_${LAST_SUCCESSFUL_INDEX}}"
 	    else
 	        if [[ "${PATTERN}" == *"_averaged_cal.leakage"* ]]; then

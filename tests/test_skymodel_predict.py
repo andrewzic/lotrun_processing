@@ -1,0 +1,99 @@
+"""Unit tests for Round 0 sky-model parsing, DFT prediction, and G0 discovery."""
+
+import math
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+SKYMODEL_SRC = os.path.join(REPO_ROOT, "src", "skymodel")
+CASA_SRC = os.path.join(REPO_ROOT, "src", "casa")
+for p in (SKYMODEL_SRC, CASA_SRC):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from adapt_continuum_caltables import discover_continuum_caltables, parse_g_index
+from skymodel_predict import (
+    _compute_lmn,
+    _dft_chunk_numpy,
+    evaluate_component_spectra,
+    parse_bbs_calibrate_model,
+    parse_beam_number,
+)
+
+
+def test_parse_beam_number_from_craco_and_sciencedata_names():
+    assert parse_beam_number(Path("cracoData.LTR_1840-0516.SB82436.beam05.avg.calB0.ms")) == 5
+    assert parse_beam_number(Path("scienceData.SB82436.beam17_averaged_cal.leakage.ms")) == 17
+    assert parse_beam_number(Path("anything.ms"), explicit_beam=12) == 12
+
+
+def test_parse_bbs_calibrate_model_and_spectra(tmp_path):
+    model_file = tmp_path / "test.calibrate.txt"
+    model_file.write_text(
+        "Format = Name, Type, Ra, Dec, I, SpectralIndex, LogarithmicSI, "
+        "ReferenceFrequency='800000000.0', MajorAxis, MinorAxis, Orientation\n"
+        "SRC1,POINT,18:00:00.0,-30.00.00.0,1.5,[-0.8,0.1],true,800000000.0,,,\n"
+        "SRC2,GAUSSIAN,18:01:00.0,+05.30.00.0,2.0,[-0.5,0.0],true,800000000.0,10.0,5.0,45.0,\n"
+    )
+    model = parse_bbs_calibrate_model(model_file)
+    assert len(model["flux_jy"]) == 2
+    assert not model["is_gauss"][0]
+    assert model["is_gauss"][1]
+    assert math.isclose(math.degrees(model["ra_rad"][0]), 270.0, rel_tol=1e-9)
+    assert math.isclose(math.degrees(model["dec_rad"][0]), -30.0, rel_tol=1e-9)
+    assert math.isclose(math.degrees(model["dec_rad"][1]), 5.5, rel_tol=1e-9)
+    assert math.isclose(math.degrees(model["maj_rad"][1]) * 3600.0, 10.0, rel_tol=1e-9)
+    assert math.isclose(math.degrees(model["min_rad"][1]) * 3600.0, 5.0, rel_tol=1e-9)
+    assert math.isclose(math.degrees(model["pa_rad"][1]), 45.0, rel_tol=1e-9)
+
+    freqs = np.array([800e6, 1000e6])
+    spectra = evaluate_component_spectra(model, freqs)
+    assert math.isclose(spectra[0, 0], 1.5, rel_tol=1e-12)
+    lr = math.log10(1.25)
+    expected_s0_1g = 1.5 * (10.0 ** (-0.8 * lr + 0.1 * lr * lr))
+    assert math.isclose(spectra[0, 1], expected_s0_1g, rel_tol=1e-12)
+    assert math.isclose(spectra[1, 1], 2.0 * (1.25 ** -0.5), rel_tol=1e-12)
+
+
+def test_dft_point_source_at_phase_centre():
+    ra0 = math.radians(180.0)
+    dec0 = math.radians(-20.0)
+    l, m, n = _compute_lmn(np.array([ra0]), np.array([dec0]), ra0, dec0)
+    np.testing.assert_allclose([l[0], m[0], n[0]], [0.0, 0.0, 1.0], atol=1e-15)
+
+    uvw = np.array([[100.0, -50.0, 20.0], [0.0, 0.0, 0.0]])
+    freqs_over_c = np.array([887.5e6 / 299792458.0])
+    spectra = np.array([[2.5]])
+    vis = _dft_chunk_numpy(
+        uvw=uvw,
+        freqs_over_c=freqs_over_c,
+        l_arr=l,
+        m_arr=m,
+        nm1_arr=n - 1.0,
+        spectra=spectra,
+        is_gauss=np.array([False]),
+        gauss_f_maj=np.array([0.0]),
+        gauss_f_min=np.array([0.0]),
+        sin_pa=np.array([0.0]),
+        cos_pa=np.array([1.0]),
+    )
+    np.testing.assert_allclose(vis, [[2.5 + 0.0j], [2.5 + 0.0j]], atol=1e-12)
+
+
+def test_g0_discovered_before_g1_in_continuum_caltables(tmp_path):
+    parent = tmp_path / "continuum_visibilities"
+    caldir = parent / "caltables"
+    caldir.mkdir(parents=True)
+    for name in [
+        "scienceData.SB82436.beam00_selfcal2_p.sol2_300s.G2",
+        "scienceData.SB82436.beam00_selfcal0_skymodel_p.sol0_60s.G0",
+        "scienceData.SB82436.beam00_selfcal1_p.sol1_480s.G1",
+    ]:
+        (caldir / name).mkdir()
+
+    tables, _ = discover_continuum_caltables(str(caldir), beam=0)
+    assert [parse_g_index(p) for p in tables] == [0, 1, 2]

@@ -27,6 +27,7 @@ for arg in "$@"; do
     DRY_RUN=*) DRY_RUN="${arg#DRY_RUN=}" ;;
     USE_CONTINUUM_SELFCAL=*) USE_CONTINUUM_SELFCAL_CLI="${arg#USE_CONTINUUM_SELFCAL=}" ;;
     CONTINUUM_SELFCAL_IMAGE_MODE=*) CONTINUUM_SELFCAL_IMAGE_MODE_CLI="${arg#CONTINUUM_SELFCAL_IMAGE_MODE=}" ;;
+    ENABLE_SKYMODEL_SELFCAL=*) ENABLE_SKYMODEL_SELFCAL_CLI="${arg#ENABLE_SKYMODEL_SELFCAL=}" ;;
     FD_PLOT_CANDS_ONLY=*|PLOT_CANDS_ONLY=*) FD_PLOT_CANDS_ONLY_CLI="${arg#*=}" ;;
     FD_NO_VAR_SEARCH=*|NO_VAR_SEARCH=*) FD_NO_VAR_SEARCH_CLI="${arg#*=}" ;;
     FD_NO_BOX_SEARCH=*|NO_BOX_SEARCH=*) FD_NO_BOX_SEARCH_CLI="${arg#*=}" ;;
@@ -100,6 +101,9 @@ if [[ "${CONFIG_LOADED}" == "1" ]]; then
     if [[ -n "${CONTINUUM_SELFCAL_IMAGE_MODE_CLI+x}" ]]; then
       CONTINUUM_SELFCAL_IMAGE_MODE="${CONTINUUM_SELFCAL_IMAGE_MODE_CLI}"
     fi
+    if [[ -n "${ENABLE_SKYMODEL_SELFCAL_CLI+x}" ]]; then
+      ENABLE_SKYMODEL_SELFCAL="${ENABLE_SKYMODEL_SELFCAL_CLI}"
+    fi
 else
   if [[ "${SHOW_HELP}" == "1" ]]; then
     SC_INDEX=(1 2 3 4 5 6 7)
@@ -135,6 +139,10 @@ NO_DOWNLOAD="${NO_DOWNLOAD:-0}"
 USE_CONTINUUM_SELFCAL="${USE_CONTINUUM_SELFCAL:-0}"
 if [[ -n "${USE_CONTINUUM_SELFCAL_CLI+x}" ]]; then
   USE_CONTINUUM_SELFCAL="${USE_CONTINUUM_SELFCAL_CLI}"
+fi
+ENABLE_SKYMODEL_SELFCAL="${ENABLE_SKYMODEL_SELFCAL:-0}"
+if [[ -n "${ENABLE_SKYMODEL_SELFCAL_CLI+x}" ]]; then
+  ENABLE_SKYMODEL_SELFCAL="${ENABLE_SKYMODEL_SELFCAL_CLI}"
 fi
 CONTINUUM_SELFCAL_IMAGE_MODE="${CONTINUUM_SELFCAL_IMAGE_MODE:-averaged}"
 if [[ -n "${CONTINUUM_SELFCAL_IMAGE_MODE_CLI+x}" ]]; then
@@ -223,6 +231,11 @@ else
     "average"
     "flag_avg"
     "concat"
+  )
+  if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+    PIPELINE_STAGES+=( "skymodel_selfcal_0" )
+  fi
+  PIPELINE_STAGES+=(
     "wsclean_initial_scratch"
     "eyepatch_initial_scratch"
   )
@@ -283,6 +296,7 @@ if [[ "${SHOW_HELP}" == "1" ]]; then
   echo "  DRY_RUN       Set to 1 to simulate submission without actually submitting (default: 0)"
   echo "  USE_CONTINUUM_SELFCAL  Set to 1 to apply continuum scienceData selfcal tables instead of CRACO selfcal loop (default: 0)"
   echo "  CONTINUUM_SELFCAL_IMAGE_MODE  'averaged' (10s imaging + predict) or 'native' (direct native imaging + uvsub) when USE_CONTINUUM_SELFCAL=1 (default: averaged)"
+  echo "  ENABLE_SKYMODEL_SELFCAL  Set to 1 to run Round 0 phase-only sky-model selfcal against reference catalogue before initial_scratch (default: 0)"
   echo "  FD_PLOT_CANDS_ONLY  Set to 1 to only plot candidates in FastDUCC (default: 0)"
   echo "  FD_NO_VAR_SEARCH    Set to 1 to disable variance search in FastDUCC (default: 0)"
   echo "  FD_NO_BOX_SEARCH    Set to 1 to disable box search in FastDUCC (default: 0)"
@@ -615,16 +629,50 @@ jid_cat=$(chain "$jid_cat" "concat")
 
 # -------------------- Imaging / Mask / Predict / Selfcal (looped) --------------------
 # We operate on concatenated MS: *beam{beam:02d}.avg.calB0.ms
+# Optional Round 0 sky-model self-calibration (G0 -> selfcal_0.ms)
+if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+  jid_sc0=$( sbatch_submit "skymodel_selfcal_0" "${SKYMODEL_TIME:-00:45:00}" "${SKYMODEL_CPUS:-4}" "${SKYMODEL_MEM:-12G}" "${ARRAY_SPEC}" "${RUN_SKYMODEL_SELFCAL:-${SCRIPT_DIR}/scripts/slurm/run_skymodel_selfcal_beams.sh}" "${jid_cat}" \
+             SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" \
+             FLINT_CASA_SIF="${FLINT_CASA_SIF}" FLINT_CALIBRATE_SIF="${FLINT_CALIBRATE_SIF:-${CONTAINER_DIR}/flint-containers_calibrate.sif}" \
+             SKYMODEL_SCRIPT="${SKYMODEL_SCRIPT:-${SCRIPT_DIR}/src/skymodel/skymodel_predict.py}" SELFCAL_SCRIPT="${SELFCAL_SCRIPT}" \
+             SKYMODEL_CATALOGUE_PATH="${SKYMODEL_CATALOGUE_PATH:-}" SKYMODEL_CATALOGUE_FREQ="${SKYMODEL_CATALOGUE_FREQ:-}" \
+             SKYMODEL_CATALOGUE_FREQ_COL="${SKYMODEL_CATALOGUE_FREQ_COL:-}" SKYMODEL_CATALOGUE_FREQ_UNIT="${SKYMODEL_CATALOGUE_FREQ_UNIT:-Hz}" \
+             SKYMODEL_CATALOGUE_RA_COL="${SKYMODEL_CATALOGUE_RA_COL:-RA}" SKYMODEL_CATALOGUE_DEC_COL="${SKYMODEL_CATALOGUE_DEC_COL:-Dec}" \
+             SKYMODEL_CATALOGUE_RADEC_UNIT="${SKYMODEL_CATALOGUE_RADEC_UNIT:-deg}" \
+             SKYMODEL_CATALOGUE_FLUX_COL="${SKYMODEL_CATALOGUE_FLUX_COL:-Total_flux}" SKYMODEL_CATALOGUE_FLUX_UNIT="${SKYMODEL_CATALOGUE_FLUX_UNIT:-mJy}" \
+             SKYMODEL_CATALOGUE_NAME_COL="${SKYMODEL_CATALOGUE_NAME_COL:-Name}" \
+             SKYMODEL_CATALOGUE_MAJ_COL="${SKYMODEL_CATALOGUE_MAJ_COL:-DC_Maj_axis}" SKYMODEL_CATALOGUE_MIN_COL="${SKYMODEL_CATALOGUE_MIN_COL:-DC_Min_axis}" \
+             SKYMODEL_CATALOGUE_PA_COL="${SKYMODEL_CATALOGUE_PA_COL:-DC_PA}" SKYMODEL_CATALOGUE_SHAPE_UNIT="${SKYMODEL_CATALOGUE_SHAPE_UNIT:-arcsec}" \
+             SKYMODEL_CATALOGUE_SIZES_DECONVOLVED="${SKYMODEL_CATALOGUE_SIZES_DECONVOLVED:-true}" \
+             SKYMODEL_CATALOGUE_PSF_MAJ_COL="${SKYMODEL_CATALOGUE_PSF_MAJ_COL:-}" SKYMODEL_CATALOGUE_PSF_MIN_COL="${SKYMODEL_CATALOGUE_PSF_MIN_COL:-}" \
+             SKYMODEL_CATALOGUE_PSF_PA_COL="${SKYMODEL_CATALOGUE_PSF_PA_COL:-}" \
+             SKYMODEL_CATALOGUE_ALPHA_COL="${SKYMODEL_CATALOGUE_ALPHA_COL:-}" SKYMODEL_CATALOGUE_BETA_COL="${SKYMODEL_CATALOGUE_BETA_COL:-}" \
+             SKYMODEL_REF_CAT_DIR="${SKYMODEL_REF_CAT_DIR:-}" SKYMODEL_REF_NAME="${SKYMODEL_REF_NAME:-}" \
+             SKYMODEL_HOLOFILE="${SKYMODEL_HOLOFILE:-auto}" SKYMODEL_HOLOGRAPHY_TAPER="${SKYMODEL_HOLOGRAPHY_TAPER:-true}" \
+             SKYMODEL_ROTATE_PA="${SKYMODEL_ROTATE_PA:-true}" SKYMODEL_ASSUMED_ALPHA="${SKYMODEL_ASSUMED_ALPHA:--0.83}" \
+             SKYMODEL_ASSUMED_BETA="${SKYMODEL_ASSUMED_BETA:-0.0}" SKYMODEL_FLUX_CUTOFF="${SKYMODEL_FLUX_CUTOFF:-0.02}" \
+             SKYMODEL_FWHM_SCALE_CUTOFF="${SKYMODEL_FWHM_SCALE_CUTOFF:-1.0}" SKYMODEL_WRITE_DS9_REGION="${SKYMODEL_WRITE_DS9_REGION:-false}" \
+             SKYMODEL_PREDICT_MODE="${SKYMODEL_PREDICT_MODE:-auto}" \
+             SKYMODEL_SC_SOLINT="${SKYMODEL_SC_SOLINT:-60s}" SKYMODEL_SC_FIELD="${SC_FIELD}" SKYMODEL_SC_SPW="${SC_SPW}" \
+             SKYMODEL_SC_REFANT="${SC_REFANT}" SKYMODEL_SC_COMBINE="${SC_COMBINE}" SKYMODEL_SC_MINSNR="${SKYMODEL_SC_MINSNR:-0.0}" \
+             SKYMODEL_SC_PARANG="${SC_PARANG}" SKYMODEL_SC_PREFIX="${SKYMODEL_SC_PREFIX:-selfcal0_skymodel_p}" \
+             SKYMODEL_SC_PLOT_DIR="plots" SKYMODEL_SC_APPLY_CALWT="${SC_APPLY_CALWT}" \
+             SKYMODEL_SC_NSPWS="${SKYMODEL_SC_NSPWS:-1}" SKYMODEL_SC_UVRANGE="${SKYMODEL_SC_UVRANGE:-${SC_UVRANGE}}" )
+  jid_before_init=$(chain "$jid_sc0" "skymodel_selfcal_0")
+else
+  jid_before_init="${jid_cat}"
+fi
+
 # Initial scratch image/mask/predict before the rounds loop
 wsclean_opts_init="${WSCLEAN_OPTS[0]}"
 
-jid_img_init=$( sbatch_submit "wsclean_initial_scratch" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_cat}" \
+jid_img_init=$( sbatch_submit "wsclean_initial_scratch" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_before_init}" \
                 SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
-                IMG_TAG="initial_scratch" INDEX="$(( SC_INDEX[0]-1 ))" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${wsclean_opts_init}" )
+                IMG_TAG="initial_scratch" INDEX="$(( SC_INDEX[0]-1 ))" USE_SELFCAL_0="${ENABLE_SKYMODEL_SELFCAL}" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${wsclean_opts_init}" )
 jid_img_init=$(chain "$jid_img_init" "wsclean_initial_scratch")
 
 jid_fm_init=$( sbatch_submit "eyepatch_initial_scratch" "${EP_TIME}" "${EP_CPUS}" "${EP_MEM}" "${ARRAY_SPEC}" "${RUN_EYEPATCH}" "${jid_img_init}" \
-               SELFCAL="1" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" IMG_TAG="${IMG_TAGS[0]}" INDEX="$(( SC_INDEX[0]-1 ))" \
+               SELFCAL="1" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" IMG_TAG="${IMG_TAGS[0]}" INDEX="$(( SC_INDEX[0]-1 ))" USE_SELFCAL_0="${ENABLE_SKYMODEL_SELFCAL}" \
                FLOOD_FILL_POSITIVE_SEED_CLIP="${EYEPATCH_SEED_CLIP[0]}" \
                FLOOD_FILL_POSITIVE_FLOOD_CLIP="${EYEPATCH_FLOOD_CLIP[0]}" \
                FLOOD_FILL_MAC_BOX_SIZE="${EYEPATCH_MAC_BOX_SIZE[0]}" \
@@ -654,12 +702,12 @@ for r in "${!SC_INDEX[@]}"; do
   # Image with mask from previous round
   jid_img=$( sbatch_submit "wsclean_${img_tag}" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_fm_prev}" \
              SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" IMG_TAG="${img_tag}" \
-             INDEX="$(( idx-1 ))" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${opts}" FITS_MASK_TAG="${prev_tag}" )
+             INDEX="$(( idx-1 ))" USE_SELFCAL_0="${ENABLE_SKYMODEL_SELFCAL}" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${opts}" FITS_MASK_TAG="${prev_tag}" )
   jid_img=$(chain "$jid_img" "wsclean_${img_tag}")
 
   # Build mask
   jid_fm=$( sbatch_submit "eyepatch_${img_tag}" "${EP_TIME}" "${EP_CPUS}" "${EP_MEM}" "${ARRAY_SPEC}" "${RUN_EYEPATCH}" "${jid_img}" \
-            SELFCAL="1" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" IMG_TAG="${img_tag}" INDEX="$(( idx-1 ))" \
+            SELFCAL="1" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" IMG_TAG="${img_tag}" INDEX="$(( idx-1 ))" USE_SELFCAL_0="${ENABLE_SKYMODEL_SELFCAL}" \
             FLOOD_FILL_POSITIVE_SEED_CLIP="${EYEPATCH_SEED_CLIP[${stage_idx}]}" \
             FLOOD_FILL_POSITIVE_FLOOD_CLIP="${EYEPATCH_FLOOD_CLIP[${stage_idx}]}" \
             FLOOD_FILL_MAC_BOX_SIZE="${EYEPATCH_MAC_BOX_SIZE[${stage_idx}]}" \
@@ -680,7 +728,7 @@ for r in "${!SC_INDEX[@]}"; do
   # Self-cal (mode/solint from arrays)
   jid_sc=$( sbatch_submit "selfcal_${img_tag}" "${SC_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_SELFCAL}" "${jid_fm}" \
             SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${WSCLEAN_PATTERN}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" BIND_SRC="${BIND_SRC}" \
-            SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${SELFCAL_SCRIPT}" INDEX="${idx}" CALMODE="${SC_CALMODE[$r]}" SOLINT="${SC_SOLINT[$r]}" \
+            SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${SELFCAL_SCRIPT}" INDEX="${idx}" USE_SELFCAL_0="${ENABLE_SKYMODEL_SELFCAL}" CALMODE="${SC_CALMODE[$r]}" SOLINT="${SC_SOLINT[$r]}" \
             FIELD="${SC_FIELD}" SPW="${SC_SPW}" REFANT="${SC_REFANT}" COMBINE="${SC_COMBINE}" MINSNR="${SC_MINSNR}" PARANG="${SC_PARANG}" \
             CALTABLE_PREFIX="${SC_PREFIX[$r]}" PLOT_DIR="plots" APPLY_CALWT="${SC_APPLY_CALWT}" NSPWS="${nspws_val}" SC_UVRANGE="${SC_UVRANGE}" )
 
