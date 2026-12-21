@@ -52,6 +52,89 @@ def _unmask_value(val):
     return val
 
 
+def _load_prefiltered_fits_table(catalogue_path: Path, ms_path: Path, options):
+    """Memmap-load only the required columns within a generous sky box around the MS.
+
+    Avoids loading all 60+ columns of multi-million-row all-sky FITS tables (such
+    as RACS-low3_flint_components.fits) into memory per Slurm beam task while
+    returning a strict superset of flint's exact spherical cone selection.
+    """
+    from astropy.io import fits
+    from astropy.table import Table
+    from flint.ms import get_freqs_from_ms, get_phase_dir_from_ms
+    from flint.sky_model import generate_gaussian_pb
+
+    direction = get_phase_dir_from_ms(ms=ms_path)
+    freqs = get_freqs_from_ms(ms=ms_path) * u.Hz
+    pb = generate_gaussian_pb(freqs=freqs, aperture=12.0 * u.m, offset=0 * u.rad)
+    radial_deg = float((options.fwhm_scale_cutoff * pb.fwhms[0]).to(u.deg).value) + 0.25
+
+    ra0_deg = float(direction.ra.deg) % 360.0
+    dec0_deg = float(direction.dec.deg)
+
+    ra_col = options.catalogue_ra_col
+    dec_col = options.catalogue_dec_col
+    radec_unit = u.Unit(options.catalogue_radec_unit)
+    to_deg = float((1.0 * radec_unit).to(u.deg).value)
+
+    needed_cols = []
+    for col in (
+        ra_col,
+        dec_col,
+        options.catalogue_flux_col,
+        options.catalogue_name_col,
+        options.catalogue_maj_col,
+        options.catalogue_min_col,
+        options.catalogue_pa_col,
+        options.catalogue_psf_maj_col,
+        options.catalogue_psf_min_col,
+        options.catalogue_psf_pa_col,
+        options.catalogue_alpha_col,
+        options.catalogue_beta_col,
+        options.catalogue_freq_col,
+    ):
+        if col and col not in needed_cols:
+            needed_cols.append(col)
+
+    with fits.open(catalogue_path, memmap=True) as hdul:
+        table_hdu = None
+        for hdu in hdul[1:]:
+            if hasattr(hdu, "columns") and hdu.columns is not None:
+                table_hdu = hdu
+                break
+        if table_hdu is None:
+            raise ValueError(f"No binary table HDU found in {catalogue_path}")
+
+        available = set(table_hdu.columns.names)
+        missing = [c for c in needed_cols if c not in available]
+        if missing:
+            raise KeyError(
+                f"Columns {missing} not found in {catalogue_path} (available: {sorted(available)})"
+            )
+
+        data = table_hdu.data
+        dec_deg = np.asarray(data[dec_col], dtype=np.float64) * to_deg
+        mask = np.isfinite(dec_deg) & (np.abs(dec_deg - dec0_deg) <= radial_deg)
+
+        # Apply an RA wrap-around box cut away from the celestial poles
+        if abs(dec0_deg) + radial_deg < 85.0:
+            cos_dec = math.cos(math.radians(max(abs(dec0_deg - radial_deg), abs(dec0_deg + radial_deg))))
+            dra_max = min(180.0, radial_deg / max(cos_dec, 1e-3) + 0.1)
+            ra_deg = np.asarray(data[ra_col], dtype=np.float64) * to_deg
+            dra = np.abs(((ra_deg - ra0_deg + 180.0) % 360.0) - 180.0)
+            mask &= np.isfinite(ra_deg) & (dra <= dra_max)
+
+        idx = np.flatnonzero(mask)
+        sub_cols = {}
+        for col in needed_cols:
+            arr = np.asarray(data[col][idx])
+            if arr.dtype.kind == "S":
+                arr = np.char.decode(arr, "utf-8", errors="replace")
+            sub_cols[col] = arr
+
+    return Table(sub_cols)
+
+
 def build_sky_model(
     ms_path: Path,
     options,
@@ -69,6 +152,16 @@ def build_sky_model(
 
     orig_get_beam = fsm.get_beam_number
     orig_make_cal = fsm.make_calibrate_model
+    orig_table_read = fsm.Table.read
+
+    cat_path = options.catalogue_path
+    use_fits_prefilter = (
+        cat_path is not None
+        and cat_path.suffix.lower() in (".fits", ".fit")
+        and options.catalogue_ra_col is not None
+        and options.catalogue_dec_col is not None
+        and options.catalogue_flux_col is not None
+    )
 
     def _get_beam_override(ms_path: Path) -> int:
         return beam_num
@@ -84,8 +177,15 @@ def build_sky_model(
             phase_centre=phase_centre,
         )
 
+    def _table_read_prefilter(path, *args, **kwargs):
+        if use_fits_prefilter and Path(path) == cat_path:
+            return _load_prefiltered_fits_table(cat_path, ms_path, options)
+        return orig_table_read(path, *args, **kwargs)
+
     fsm.get_beam_number = _get_beam_override
     fsm.make_calibrate_model = _make_calibrate_unmasked
+    if use_fits_prefilter:
+        fsm.Table.read = _table_read_prefilter
     try:
         sky_model = fsm.create_sky_model(
             ms_path=ms_path,
@@ -95,6 +195,7 @@ def build_sky_model(
     finally:
         fsm.get_beam_number = orig_get_beam
         fsm.make_calibrate_model = orig_make_cal
+        fsm.Table.read = orig_table_read
 
     if sky_model is None or sky_model.calibrate_model is None:
         return None

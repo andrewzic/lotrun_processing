@@ -123,6 +123,9 @@ sbatch_submit() {
   [[ -n "${SLURM_PARTITION:-}" ]] && cmd+=( "--partition=${SLURM_PARTITION}" )
   [[ -n "${SLURM_GRES:-}" ]] && cmd+=( "--gres=${SLURM_GRES}" )
   [[ -n "$array" ]] && cmd+=( "--array=$array" )
+  if [[ ( -z "$dep" || "$dep" == "SKIPPED" ) && -n "${INITIAL_DEP:-}" ]]; then
+    dep="${INITIAL_DEP}"
+  fi
   [[ -n "$dep" && "$dep" != "SKIPPED" ]] && cmd+=( "--dependency=afterok:${dep}" )
   cmd+=( "$export_arg" "$wrapper" )
 

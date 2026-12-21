@@ -254,34 +254,34 @@ declare -ag SC_PREFIX=("selfcal1_p" "selfcal2_p" "selfcal3_p" "selfcal4_p" "self
 declare -ag SC_NSPWS=(8 8 8 8 8 8)
 
 # -----------------------------------------------------------------------------
-# Initial Sky-Model Self-Calibration (Round 0, opt-in)
+# Initial Sky-Model Self-Calibration (Round 0 — RACS-low 3 astrometric cal)
 # -----------------------------------------------------------------------------
-# Set ENABLE_SKYMODEL_SELFCAL="1" and point SKYMODEL_CATALOGUE_PATH to a
-# reference catalogue (e.g. RACS-low 3) to run a phase-only astrometric
-# self-calibration round (G0 -> selfcal_0.ms) before initial_scratch imaging.
-ENABLE_SKYMODEL_SELFCAL="0"
+# Runs a phase-only astrometric self-calibration round (G0 -> selfcal_0.ms)
+# against the RACS-low 3 component catalogue before initial_scratch imaging.
+# Set ENABLE_SKYMODEL_SELFCAL="0" to disable.
+ENABLE_SKYMODEL_SELFCAL="1"
 RUN_SKYMODEL_SELFCAL="${SCRIPT_DIR}/scripts/slurm/run_skymodel_selfcal_beams.sh"
 SKYMODEL_SCRIPT="${SCRIPT_DIR}/src/skymodel/skymodel_predict.py"
 SKYMODEL_CPUS="4"
 SKYMODEL_MEM="16G"
 SKYMODEL_TIME="01:00:00"
 
-# Reference catalogue settings (defaults match CASDA RACS VOTable/FITS schema;
-# RACS-low 3 reference frequency is 943.5 MHz, RACS-low 1 is 887.5 MHz, RACS-mid 1 is 1367.5 MHz)
-SKYMODEL_CATALOGUE_PATH=""
-SKYMODEL_CATALOGUE_FREQ="943.5e6"
+# Reference catalogue settings (RACS-low3_flint_components.fits: FREQ0=943.491 MHz,
+# RA/DEC in deg, Total_flux in Jy, deconvolved DC_Maj/DC_Min/DC_PA in deg)
+SKYMODEL_CATALOGUE_PATH="${SCRIPT_DIR}/catalogues/RACS-low3_flint_components.fits"
+SKYMODEL_CATALOGUE_FREQ="943491000.0"
 SKYMODEL_CATALOGUE_FREQ_COL=""
 SKYMODEL_CATALOGUE_FREQ_UNIT="Hz"
 SKYMODEL_CATALOGUE_RA_COL="RA"
-SKYMODEL_CATALOGUE_DEC_COL="Dec"
+SKYMODEL_CATALOGUE_DEC_COL="DEC"
 SKYMODEL_CATALOGUE_RADEC_UNIT="deg"
 SKYMODEL_CATALOGUE_FLUX_COL="Total_flux"
-SKYMODEL_CATALOGUE_FLUX_UNIT="mJy"
-SKYMODEL_CATALOGUE_NAME_COL="Name"
-SKYMODEL_CATALOGUE_MAJ_COL="DC_Maj_axis"
-SKYMODEL_CATALOGUE_MIN_COL="DC_Min_axis"
+SKYMODEL_CATALOGUE_FLUX_UNIT="Jy"
+SKYMODEL_CATALOGUE_NAME_COL="Gaussian_ID"
+SKYMODEL_CATALOGUE_MAJ_COL="DC_Maj"
+SKYMODEL_CATALOGUE_MIN_COL="DC_Min"
 SKYMODEL_CATALOGUE_PA_COL="DC_PA"
-SKYMODEL_CATALOGUE_SHAPE_UNIT="arcsec"
+SKYMODEL_CATALOGUE_SHAPE_UNIT="deg"
 SKYMODEL_CATALOGUE_SIZES_DECONVOLVED="true"
 SKYMODEL_CATALOGUE_PSF_MAJ_COL=""
 SKYMODEL_CATALOGUE_PSF_MIN_COL=""

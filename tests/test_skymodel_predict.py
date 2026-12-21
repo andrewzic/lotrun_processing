@@ -19,6 +19,7 @@ from adapt_continuum_caltables import discover_continuum_caltables, parse_g_inde
 from skymodel_predict import (
     _compute_lmn,
     _dft_chunk_numpy,
+    _load_prefiltered_fits_table,
     evaluate_component_spectra,
     parse_bbs_calibrate_model,
     parse_beam_number,
@@ -97,3 +98,56 @@ def test_g0_discovered_before_g1_in_continuum_caltables(tmp_path):
 
     tables, _ = discover_continuum_caltables(str(caldir), beam=0)
     assert [parse_g_index(p) for p in tables] == [0, 1, 2]
+
+
+def test_load_prefiltered_fits_table_subset_and_ra_wrap(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import astropy.units as u
+    from astropy.coordinates import SkyCoord
+    from astropy.table import Table
+    import flint.ms as fms
+
+    cat = Table(
+        {
+            "RA": [359.5, 0.4, 180.0, 359.8],
+            "DEC": [-20.0, -20.5, -20.0, 10.0],
+            "Total_flux": [0.5, 1.2, 5.0, 2.0],
+            "Gaussian_ID": ["S_WEST", "S_EAST", "S_OPP", "S_NORTH"],
+            "DC_Maj": [0.002, 0.0, 0.001, 0.0],
+            "DC_Min": [0.001, 0.0, 0.001, 0.0],
+            "DC_PA": [30.0, 0.0, 10.0, 0.0],
+            "Unused_Col": [1, 2, 3, 4],
+        }
+    )
+    fits_path = tmp_path / "mini_racs.fits"
+    cat.write(fits_path, format="fits")
+
+    monkeypatch.setattr(
+        fms, "get_phase_dir_from_ms", lambda ms: SkyCoord(0.0 * u.deg, -20.0 * u.deg)
+    )
+    monkeypatch.setattr(
+        fms, "get_freqs_from_ms", lambda ms: np.array([800e6, 944e6, 1088e6])
+    )
+
+    opts = SimpleNamespace(
+        fwhm_scale_cutoff=1.0,
+        catalogue_ra_col="RA",
+        catalogue_dec_col="DEC",
+        catalogue_radec_unit="deg",
+        catalogue_flux_col="Total_flux",
+        catalogue_name_col="Gaussian_ID",
+        catalogue_maj_col="DC_Maj",
+        catalogue_min_col="DC_Min",
+        catalogue_pa_col="DC_PA",
+        catalogue_psf_maj_col=None,
+        catalogue_psf_min_col=None,
+        catalogue_psf_pa_col=None,
+        catalogue_alpha_col=None,
+        catalogue_beta_col=None,
+        catalogue_freq_col=None,
+    )
+
+    sub = _load_prefiltered_fits_table(fits_path, ms_path=tmp_path / "dummy.ms", options=opts)
+    assert set(sub["Gaussian_ID"]) == {"S_WEST", "S_EAST"}
+    assert "Unused_Col" not in sub.colnames
+    assert len(sub) == 2
