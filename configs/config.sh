@@ -524,7 +524,7 @@ FD_DM_LIST=""
 FD_DM_MIN="0.0"
 FD_DM_MAX="1000.0"
 FD_DM_TOL="1.25"
-FD_DEDISP_MODE="${FD_DEDISP_MODE:-subbanded}"
+FD_DEDISP_MODE="${FD_DEDISP_MODE:-fullband}"
 FD_NSUBBANDS="${FD_NSUBBANDS:-16}"
 
 # FastDUCC GPU / Direct Half-Plane Rasterisation & C2R Imaging settings
@@ -540,7 +540,7 @@ FD_PAD_RADIUS="${FD_PAD_RADIUS:-6}"
 FD_GPU_C2R_BATCH_SIZE="${FD_GPU_C2R_BATCH_SIZE:-256}"
 FD_MIN_UV_DISTANCE_M="${FD_MIN_UV_DISTANCE_M:-200.0}"
 FD_RASTER_UV_THRESHOLD="${FD_RASTER_UV_THRESHOLD:-0.0}"
-FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-}"          # empty = default (2D wgridder in subbanded direct_raster)
+FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-1}"         # 1 = DUCC w-gridding enabled (default); 0 = 2D gridding (no w-term)
 
 # GPU Slurm resource settings (used when FD_DEVICE="cuda")
 FD_GPU_PARTITION="${FD_GPU_PARTITION:-milan-c,milan-gpu}"
