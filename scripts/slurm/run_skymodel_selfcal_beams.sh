@@ -182,8 +182,8 @@ for ms in "${msnames[@]}"; do
 
   if (( sm_rc == 42 )); then
     # No sources survived cuts; copy input MS forward as selfcal_0.ms without G0
-    if [[ "${ms}" == *".calB0.ms" ]]; then
-      fallback_ms="${ms/.calB0.ms/.selfcal_0.ms}"
+    if [[ "${ms}" =~ ^(.*)\.cal(B0|G[0-9]+)\.ms$ ]]; then
+      fallback_ms="${BASH_REMATCH[1]}.selfcal_0.ms"
     elif [[ "${ms}" == *"_averaged_cal.leakage.ms" ]]; then
       fallback_ms="${ms/_averaged_cal.leakage.ms/.selfcal_0.ms}"
     else
