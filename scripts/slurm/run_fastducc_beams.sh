@@ -140,14 +140,16 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
 else
     # venv mode
     if [[ "${FD_DEVICE}" == "cuda" || "${FD_DEVICE}" == "auto" ]]; then
-      module load cuda/12.2.0 cmake/3.27.6 2>/dev/null || true
-      export CUDA_HOME="${CUDA_HOME:-/apps/modules/software/CUDA/12.2.0}"
-      export CUDA_PATH="${CUDA_PATH:-/apps/modules/software/CUDA/12.2.0}"
-      export CUPY_CACHE_DIR="${CUPY_CACHE_DIR:-/fred/oz451/azic/.cupy_cache}"
+      _cuda_mod="${LOTRUN_CUDA_MODULE:-cuda/12.4.1}"
+      _cmake_mod="${LOTRUN_CMAKE_MODULE:-cmake/3.27.6}"
+      module load "${_cuda_mod}" "${_cmake_mod}" 2>/dev/null || true
+      export CUDA_HOME="${CUDA_HOME:-${LOTRUN_CUDA_HOME:-/apps/cuda/12.4.1}}"
+      export CUDA_PATH="${CUDA_PATH:-${CUDA_HOME}}"
+      export CUPY_CACHE_DIR="${CUPY_CACHE_DIR:-${USER_PATH:-/scratch3/zic006/lotrun}/.cupy_cache}"
       mkdir -p "${CUPY_CACHE_DIR}"
       nvidia-smi || true
-    else
-      module load python-scientific/3.11.5-foss-2023b
+    elif [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then
+      module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true
     fi
     unset PYTHONPATH
     source "${CRYSTALBALL_ENV}/bin/activate"

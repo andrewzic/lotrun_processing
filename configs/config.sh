@@ -20,23 +20,23 @@
 USER="${USER:-$(whoami)}"
 # SBID="${SBID:-SB77974}"
 # -----------------------------------------------------------------------------
-# System Profile 1: OzSTAR Default (/fred/oz451) [ACTIVE]
+# System Profile 1: OzSTAR Default (/fred/oz451) [COMMENTED OUT]
 # -----------------------------------------------------------------------------
-USER_PATH="/fred/oz451" # location on machine where user directory is
-DATA_SRC_ROOT="${DATA_SRC_ROOT:-${USER_PATH}/data/craco}" # location where raw central data is kept
-DATA_ROOT="${USER_PATH}/${USER}/data" # location where data is kept
-OUT_ROOT="${USER_PATH}/${USER}/data" # location where output goes
-CONT_OUT_ROOT="${USER_PATH}/${USER}/data"
-NATIVE_OUT_ROOT="${USER_PATH}/${USER}/data"
-CONT_OUT_SUBDIR="cont_combined"
-CONT_CALTABLE_DIR="caltables"
-NATIVE_OUT_SUBDIR="native_combined"
-BIND_SRC="${USER_PATH}"
-CONTAINER_DIR="${USER_PATH}/${USER}/containers"
-LOG_DIR="${USER_PATH}/${USER}/lotrun_processing/logs"
-SCRIPT_DIR="${USER_PATH}/$USER/scripts/lotrun_processing"
-USE_CONTAINER="False"
-DOWNLOAD_PARTITION="datamover"
+# USER_PATH="/fred/oz451" # location on machine where user directory is
+# DATA_SRC_ROOT="${DATA_SRC_ROOT:-${USER_PATH}/data/craco}" # location where raw central data is kept
+# DATA_ROOT="${USER_PATH}/${USER}/data" # location where data is kept
+# OUT_ROOT="${USER_PATH}/${USER}/data" # location where output goes
+# CONT_OUT_ROOT="${USER_PATH}/${USER}/data"
+# NATIVE_OUT_ROOT="${USER_PATH}/${USER}/data"
+# CONT_OUT_SUBDIR="cont_combined"
+# CONT_CALTABLE_DIR="caltables"
+# NATIVE_OUT_SUBDIR="native_combined"
+# BIND_SRC="${USER_PATH}"
+# CONTAINER_DIR="${USER_PATH}/${USER}/containers"
+# LOG_DIR="${USER_PATH}/${USER}/lotrun_processing/logs"
+# SCRIPT_DIR="${USER_PATH}/$USER/scripts/lotrun_processing"
+# USE_CONTAINER="False"
+# DOWNLOAD_PARTITION="datamover"
 
 # -----------------------------------------------------------------------------
 # System Profile 2: OzSTAR Fast Scratch (/aphid/scratch-3month) [COMMENTED OUT]
@@ -60,31 +60,44 @@ DOWNLOAD_PARTITION="datamover"
 # DOWNLOAD_PARTITION="datamover"
 
 # -----------------------------------------------------------------------------
-# System Profile 3: Petrichor (/scratch3/zic006) [COMMENTED OUT]
+# System Profile 3: Petrichor / Virga (/scratch3/zic006/lotrun) [ACTIVE]
 # CSIRO HPC cluster with /scratch3 filesystem and 'io' datamover partition.
-# Uses full containerisation (USE_CONTAINER="True") to bypass host module differences.
+# Software & containers live persistently in /datasets/work/allegro-store/work/data/lotrun
+# and are symlinked into /scratch3/zic006/lotrun/{scripts,containers}.
 # -----------------------------------------------------------------------------
-# USER="zic006"
-# USER_PATH="/scratch3/${USER}"
-# DATA_SRC_ROOT="${USER_PATH}/data/craco" # Non-existent locally; pipeline will auto-download from CASDA
-# DATA_ROOT="${USER_PATH}/data"
-# OUT_ROOT="${USER_PATH}/data"
-# CONT_OUT_ROOT="${USER_PATH}/data"
-# NATIVE_OUT_ROOT="${USER_PATH}/data"
-# CONT_OUT_SUBDIR="cont_combined"
-# CONT_CALTABLE_DIR="caltables"
-# NATIVE_OUT_SUBDIR="native_combined"
-# BIND_SRC="${USER_PATH}"
-# export APPTAINER_BINDPATH="${USER_PATH}"
-# CONTAINER_DIR="${USER_PATH}/containers"
-# LOG_DIR="${USER_PATH}/lotrun_processing/logs"
-# SCRIPT_DIR="${USER_PATH}/scripts/lotrun_processing"
-# USE_CONTAINER="True"
-# DOWNLOAD_PARTITION="io"
-# export SBATCH_ACCOUNT="OD-241659"
-# export SLURM_ACCOUNT="OD-241659"
-# DS_PROJECT="OD-241659"
-# CB_DASK_SLURM_ACCOUNT="OD-241659"
+USER="zic006"
+USER_PATH="/scratch3/${USER}/lotrun"
+PERSISTENT_SOFTWARE_ROOT="/datasets/work/allegro-store/work/data/lotrun"
+DATA_SRC_ROOT="${USER_PATH}/data/craco"
+DATA_ROOT="${USER_PATH}/data"
+OUT_ROOT="${USER_PATH}/data"
+CONT_OUT_ROOT="${USER_PATH}/data"
+NATIVE_OUT_ROOT="${USER_PATH}/data"
+CONT_OUT_SUBDIR="cont_combined"
+CONT_CALTABLE_DIR="caltables"
+NATIVE_OUT_SUBDIR="native_combined"
+BIND_SRC="${USER_PATH}"
+export APPTAINER_BINDPATH="${USER_PATH},${PERSISTENT_SOFTWARE_ROOT}"
+CONTAINER_DIR="${USER_PATH}/containers"
+LOG_DIR="${USER_PATH}/logs/lotrun_processing"
+SCRIPT_DIR="${USER_PATH}/scripts/lotrun_processing"
+CRYSTALBALL_ENV="${USER_PATH}/scripts/crystalball_env"
+USE_CONTAINER="False"        # venv for fastducc/python; Flint/CASA/WSClean still use SIFs
+DOWNLOAD_PARTITION="io"
+export SBATCH_ACCOUNT="OD-241659"
+export SLURM_ACCOUNT="OD-241659"
+export CUPY_CACHE_DIR="${USER_PATH}/.cupy_cache"
+export LOTRUN_CUDA_MODULE="${LOTRUN_CUDA_MODULE:-cuda/12.4.1}"
+export LOTRUN_CMAKE_MODULE="${LOTRUN_CMAKE_MODULE:-cmake/3.31.0}"
+export LOTRUN_CUDA_HOME="${LOTRUN_CUDA_HOME:-/apps/cuda/12.4.1}"
+export LOTRUN_PYTHON_MODULE="${LOTRUN_PYTHON_MODULE:-}"
+DS_PROJECT="OD-241659"
+DS_SLURM_ACCOUNT="OD-241659"
+DS_SLURM_PARTITION="h2"
+CB_DASK_SLURM_ACCOUNT="OD-241659"
+CB_DASK_SLURM_PARTITION="h2"
+FD_GPU_PARTITION="h24gpu"
+FD_GPU_GRES="gpu:1"
 
 # -------------------- Dry-run controls --------------------
 # When DRY_RUN=1, no sbatch calls are made; commands are printed and fake JIDs returned.
@@ -444,8 +457,8 @@ CB_DASK_SLURM_NWORKERS="24"       # max worker jobs to submit
 CB_DASK_SLURM_WORKER_CPUS="1"      # CPUs per worker job
 CB_DASK_SLURM_WORKER_MEM="16G"      # memory per worker job
 CB_DASK_SLURM_WORKER_TIME="03:00:00" # walltime per worker job
-CB_DASK_SLURM_ACCOUNT=""            # SLURM account (empty = inherit default)
-CB_DASK_SLURM_PARTITION=""          # SLURM partition (empty = default queue)
+CB_DASK_SLURM_ACCOUNT="${CB_DASK_SLURM_ACCOUNT:-OD-241659}" # SLURM account
+CB_DASK_SLURM_PARTITION="${CB_DASK_SLURM_PARTITION:-h2}"     # SLURM partition
 CB_DASK_SLURM_TMP="5GB"             # local SSD per worker for spill
 
 # Local directory for Dask worker scratch space (spill to disk)
@@ -569,8 +582,8 @@ DS_DASK_MAX_WORKERS="48"
 DS_SLURM_CORES="2"
 DS_SLURM_MEM="6GB"
 DS_SLURM_WALLTIME="00:30:00"
-DS_SLURM_PARTITION="milan"
-DS_SLURM_ACCOUNT="oz451"
+DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-h2}"
+DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-OD-241659}"
 DS_MAX_BATCH_CANDS="10"
 DS_CHUNK_ROWS="100000"
 DS_POL="I"

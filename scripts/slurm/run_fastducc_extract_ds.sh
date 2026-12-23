@@ -9,10 +9,13 @@
 set -euo pipefail
 
 # -------------------- Environment --------------------
-CRYSTALBALL_ENV="${CRYSTALBALL_ENV:-${USER_PATH:-/fred/oz451}/${USER}/scripts/crystalball_nt}"
+USER_PATH="${USER_PATH:-/scratch3/zic006/lotrun}"
+CRYSTALBALL_ENV="${CRYSTALBALL_ENV:-${USER_PATH}/scripts/crystalball_env}"
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
-module load python-scientific/3.11.5-foss-2023b
+if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then
+  module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true
+fi
 unset PYTHONPATH
 # shellcheck disable=SC1091
 source "${CRYSTALBALL_ENV}/bin/activate"
@@ -20,7 +23,7 @@ export PYTHONUNBUFFERED=1
 
 # -------------------- Observation & Catalogue Selection --------------------
 SBID="${SBID:-SB77974}"
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
+DATA_ROOT="${DATA_ROOT:-${USER_PATH}/data}"
 KIND="${KIND:-boxcar}"
 DS_CATALOGUE="${DS_CATALOGUE:-}"
 DS_MS_DIR="${DS_MS_DIR:-}"
@@ -47,8 +50,8 @@ DS_DASK_MIN_WORKERS="${DS_DASK_MIN_WORKERS:-1}"
 DS_DASK_MAX_WORKERS="${DS_DASK_MAX_WORKERS:-${DS_N_WORKERS:-48}}"
 DS_DASK_LOCAL_WORKERS="${DS_DASK_LOCAL_WORKERS:-4}"
 DS_DASK_LOCAL_MEM="${DS_DASK_LOCAL_MEM:-6GB}"
-DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-${DS_QUEUE:-milan}}"
-DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-${DS_PROJECT:-oz451}}"
+DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-${DS_QUEUE:-h2}}"
+DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-${DS_PROJECT:-OD-241659}}"
 DS_SLURM_CORES="${DS_SLURM_CORES:-${DS_CPUS:-2}}"
 DS_SLURM_MEM="${DS_SLURM_MEM:-${DS_MEM:-6GB}}"
 DS_SLURM_WALLTIME="${DS_SLURM_WALLTIME:-${DS_WALLTIME:-00:30:00}}"

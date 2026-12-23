@@ -11,11 +11,12 @@ set -euo pipefail
 
 # ---------------------- User-configurable via --export ----------------------
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-/fred/oz451/azic/data}
-BIND_SRC=${BIND_SRC:-/fred/oz451}
-SCRIPT_DIR=${SCRIPT_DIR:-/fred/oz451/azic/scripts/lotrun_processing}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-/fred/oz451/azic/scripts/crystalball_nt}
-CONTAINER_DIR=${CONTAINER_DIR:-/fred/oz451/azic/containers}
+USER_PATH=${USER_PATH:-/scratch3/zic006/lotrun}
+DATA_ROOT=${DATA_ROOT:-${USER_PATH}/data}
+BIND_SRC=${BIND_SRC:-${USER_PATH}}
+SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH}/scripts/lotrun_processing}
+CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH}/scripts/crystalball_env}
+CONTAINER_DIR=${CONTAINER_DIR:-${USER_PATH}/containers}
 FLINT_CASA_SIF=${FLINT_CASA_SIF:-${CONTAINER_DIR}/flint-containers_casa.sif}
 FLINT_WSCLEAN_SIF=${FLINT_WSCLEAN_SIF:-${CONTAINER_DIR}/flint-containers_wsclean.sif}
 FLINT_CALIBRATE_SIF=${FLINT_CALIBRATE_SIF:-${CONTAINER_DIR}/flint-containers_calibrate.sif}
@@ -59,7 +60,9 @@ FORCE_RETRO_RACS=${FORCE_RETRO_RACS:-"0"}
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export NUMBA_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
-module load python-scientific/3.11.5-foss-2023b 2>/dev/null || true
+if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then
+  module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true
+fi
 module load apptainer
 
 unset PYTHONPATH
