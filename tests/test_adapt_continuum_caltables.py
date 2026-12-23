@@ -18,7 +18,10 @@ from adapt_continuum_caltables import (
     combine_dualpol_to_stokes_i,
     derive_output_ms_path,
     discover_continuum_caltables,
+    extract_askapsoft_selfcal_gains,
+    is_askapsoft_selfcal_path,
     parse_g_index,
+    resolve_source_cal_dir,
 )
 
 
@@ -169,3 +172,84 @@ class TestDiscoveryAndNaming:
             derive_output_ms_path(p, 1, output_suffix="selfcal_1")
             == "/data/SB82418/20260220224148/cracoData.SB82418.beam00.20260220224148.selfcal_1.ms"
         )
+
+    def test_discover_askapsoft_nested_field_and_flat(self, tmp_path):
+        cal_root = tmp_path / "SB82436" / "CalibrationTables"
+        field_dir = cal_root / "LTR_1840-0516"
+        field_dir.mkdir(parents=True)
+
+        tab0 = field_dir / "calparameters.selfcal.LTR_1840-0516.SB82436.LTR_1840-0516.beam00.tab"
+        tab10 = field_dir / "calparameters.selfcal.LTR_1840-0516.SB82436.LTR_1840-0516.beam10.tab"
+        tab0.mkdir()
+        tab10.mkdir()
+        # Unrelated bandpass table should not be picked up
+        (cal_root / "calparameters.1934_bp.SB82435.tab").mkdir()
+
+        # Discovering from CalibrationTables finds nested <field>/calparameters.selfcal.*
+        tables, flag = discover_continuum_caltables(str(cal_root), beam=0)
+        assert tables == [str(tab0)]
+        assert flag is None
+        assert is_askapsoft_selfcal_path(tables[0])
+
+        # Discovering directly from CalibrationTables/<field> also works
+        tables_direct, _ = discover_continuum_caltables(str(field_dir), beam=10)
+        assert tables_direct == [str(tab10)]
+
+        # Auto-resolution prefers CalibrationTables when selfcal .tab exists
+        resolved = resolve_source_cal_dir(str(tmp_path), "SB82436", "auto", beam=0)
+        assert resolved == str(cal_root)
+
+    def test_resolve_auto_falls_back_to_casa_caltables(self, tmp_path):
+        cal_root = tmp_path / "SB82418" / "CalibrationTables"
+        cal_root.mkdir(parents=True)
+        (cal_root / "calparameters.1934_bp.SB82417.tab").mkdir()
+
+        casa_dir = tmp_path / "SB82418" / "continuum_visibilities" / "caltables"
+        casa_dir.mkdir(parents=True)
+        (casa_dir / "scienceData.SB82418.beam00_selfcal1_p.G1").mkdir()
+
+        resolved = resolve_source_cal_dir(str(tmp_path), "SB82418", "auto", beam=0)
+        assert resolved == str(casa_dir)
+
+
+class TestAskapsoftSelfcalExtraction:
+    def test_extracts_slot_zero_for_nonzero_beam_and_converts_mjd_days(self):
+        n_time, n_beam, n_ant, n_pol = 3, 36, 4, 2
+        gain = np.ones((n_time, n_beam, n_ant, n_pol), dtype=np.complex64)
+        valid = np.zeros((n_time, n_beam, n_ant, n_pol), dtype=bool)
+
+        # ASKAPsoft per-beam selfcal tables store data in beam slot 0 even for beam10
+        gain[:, 0, 0:3, 0] = np.exp(1j * 0.25)
+        gain[:, 0, 0:3, 1] = np.exp(1j * 0.27)
+        valid[:, 0, 0:3, :] = True
+        # Antenna 3 is invalid across all timestamps
+        times_d = np.array([61093.0, 61093.0 + 70.0 / 86400.0, 61093.0 + 140.0 / 86400.0])
+
+        row_t, row_dt, cparam, flag, ant_ids, out_nant, slot = extract_askapsoft_selfcal_gains(
+            gain, valid, times_d, time_units="d", beam=10
+        )
+
+        assert slot == 0
+        assert out_nant == 4
+        assert cparam.shape == (2, 1, n_time * n_ant)
+        assert flag.shape == (2, 1, n_time * n_ant)
+        np.testing.assert_allclose(row_t[:4], 61093.0 * 86400.0)
+        np.testing.assert_allclose(row_dt, 70.0, atol=1e-3)
+        np.testing.assert_array_equal(ant_ids[:4], [0, 1, 2, 3])
+        # Antenna 3 flagged, antennas 0..2 unflagged
+        assert np.all(~flag[:, 0, 0:3])
+        assert np.all(flag[:, 0, 3])
+
+        # Verify downstream Stokes-I reduction
+        out_cp, out_fl, _, _, diag = combine_dualpol_to_stokes_i(cparam, flag)
+        assert diag["n_both_valid"] == 9
+        assert diag["n_flagged"] == 3
+        assert np.all(out_fl[1])
+        expected_gi = 0.5 * (np.exp(1j * 0.25) + np.exp(1j * 0.27))
+        np.testing.assert_allclose(out_cp[0, 0, 0], expected_gi, rtol=1e-5)
+
+    def test_unsupported_time_unit_raises(self):
+        gain = np.ones((2, 2, 2, 2), dtype=np.complex64)
+        valid = np.ones((2, 2, 2, 2), dtype=bool)
+        with pytest.raises(ValueError, match="Unsupported TIME QuantumUnits"):
+            extract_askapsoft_selfcal_gains(gain, valid, np.array([1.0, 2.0]), time_units="hr")

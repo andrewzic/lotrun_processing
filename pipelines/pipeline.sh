@@ -156,8 +156,19 @@ fi
 __DRY_JID_SEQ="${DRY_FAKE_START:-490000}"
 
 if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
-  last_idx="${CONTINUUM_SELFCAL_INDEX:-1}"
-  final_img_tag="selfcal_${last_idx}"
+  cont_calg_idx="${CONTINUUM_SELFCAL_INDEX:-1}"
+  if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+    if [[ "${CONTINUUM_SELFCAL_IMAGE_MODE}" == "native" ]]; then
+      last_idx="0"
+      final_img_tag="selfcal_0"
+    else
+      last_idx="$(( cont_calg_idx + 1 ))"
+      final_img_tag="selfcal_${last_idx}"
+    fi
+  else
+    last_idx="${cont_calg_idx}"
+    final_img_tag="selfcal_${last_idx}"
+  fi
   active_caltable_dir="${CONTINUUM_ADAPTED_CALTABLE_DIR:-caltables_from_continuum}"
 else
   last_idx="${SC_INDEX[$((${#SC_INDEX[@]}-1))]}"
@@ -165,11 +176,16 @@ else
   active_caltable_dir="${CONT_CALTABLE_DIR:-caltables}"
 fi
 
-if [[ -n "${CONCAT_NATIVE_INPUT_PATTERN:-}" ]]; then
-  CONCAT_NATIVE_INPUT_PATTERN="${CONCAT_NATIVE_INPUT_PATTERN/G6/G${last_idx}}"
-fi
-if [[ -n "${WSCLEAN_NATIVE_PATTERN:-}" ]]; then
-  WSCLEAN_NATIVE_PATTERN="${WSCLEAN_NATIVE_PATTERN/G6/G${last_idx}}"
+if [[ "${USE_CONTINUUM_SELFCAL}" == "1" && "${ENABLE_SKYMODEL_SELFCAL}" == "1" && "${CONTINUUM_SELFCAL_IMAGE_MODE}" == "native" ]]; then
+  WSCLEAN_NATIVE_PATTERN="${NATIVE_OUT_SUBDIR}/*beam{beam:02d}*.selfcal_0.uvsub.ms"
+  FASTDUCC_INPUT_PATTERN="${NATIVE_OUT_SUBDIR}/*beam{beam:02d}*.selfcal_0.uvsub.ms"
+else
+  if [[ -n "${CONCAT_NATIVE_INPUT_PATTERN:-}" ]]; then
+    CONCAT_NATIVE_INPUT_PATTERN="${CONCAT_NATIVE_INPUT_PATTERN/G6/G${last_idx}}"
+  fi
+  if [[ -n "${WSCLEAN_NATIVE_PATTERN:-}" ]]; then
+    WSCLEAN_NATIVE_PATTERN="${WSCLEAN_NATIVE_PATTERN/G6/G${last_idx}}"
+  fi
 fi
 
 
@@ -204,6 +220,11 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
     PIPELINE_STAGES+=(
       "applycal_cont_selfcal_native"
       "concat_native"
+    )
+    if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+      PIPELINE_STAGES+=( "skymodel_selfcal_0" )
+    fi
+    PIPELINE_STAGES+=(
       "wsclean_cont_selfcal_init"
       "flintmask_cont_selfcal"
       "wsclean_cont_selfcal_final"
@@ -216,11 +237,21 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
       "average"
       "flag_avg"
       "concat"
+    )
+    if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+      PIPELINE_STAGES+=( "skymodel_selfcal_0" )
+    fi
+    PIPELINE_STAGES+=(
       "wsclean_cont_selfcal_init"
       "flintmask_cont_selfcal"
       "wsclean_cont_selfcal_final"
       "copy_continuum"
       "uvsub_concat"
+    )
+    if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+      PIPELINE_STAGES+=( "applycal_skymodel_native" )
+    fi
+    PIPELINE_STAGES+=(
       "predict_native"
       "uvsub_native"
       "concat_native"
@@ -467,14 +498,15 @@ jid_fl2=$( sbatch_submit "flag_calB0" "${FLAG_TIME}" "${FLAG_CPUS}" "${FLAG_MEM}
 jid_fl2=$(chain "$jid_fl2" "flag_calB0")
 
 if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
-  # -------------------- Continuum scienceData Selfcal Transfer --------------------
-  # Apply adapted continuum G1..GN solutions once, directly to native-resolution scans
-  calg_tag="calG${last_idx}"
+  # -------------------- Continuum Selfcal Transfer --------------------
+  # Apply adapted continuum selfcal solutions directly to native-resolution scans
+  cont_calg_tag="calG${cont_calg_idx}"
+  final_native_tag="calG${last_idx}"
   jid_cont_apply=$( sbatch_submit "applycal_cont_selfcal_native" "${APPLY_CONT_SELFCAL_TIME:-01:30:00}" "${APPLY_CONT_SELFCAL_CPUS:-4}" "${APPLY_CONT_SELFCAL_MEM:-8G}" "${ARRAY_SPEC}" "${RUN_APPLY_CONT_SELFCAL:-${SCRIPT_DIR}/scripts/slurm/run_apply_continuum_selfcal_beams.sh}" "${jid_fl2}" \
                     SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${APPLYCAL_NATIVE_START_PATTERN}" \
-                    SOURCE_CAL_DIR="${CONTINUUM_CALTABLE_DIR:-continuum_visibilities/caltables}" \
+                    SOURCE_CAL_DIR="${CONTINUUM_CALTABLE_DIR:-auto}" \
                     OUTPUT_CAL_DIR="${active_caltable_dir}" \
-                    INDEX="${last_idx}" OUTPUT_SUFFIX="${calg_tag}" \
+                    INDEX="${cont_calg_idx}" OUTPUT_SUFFIX="${cont_calg_tag}" \
                     APPLYMODE="${CONTINUUM_SELFCAL_APPLYMODE:-calflag}" \
                     TIME_INTERP="${CONTINUUM_SELFCAL_TIME_INTERP:-linear}" \
                     FREQ_INTERP="${CONTINUUM_SELFCAL_FREQ_INTERP:-nearest}" \
@@ -486,23 +518,60 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
   cont_wsclean_final_opts="${CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS:-${WSCLEAN_OPTS[7]}}"
 
   if [[ "${CONTINUUM_SELFCAL_IMAGE_MODE}" == "native" ]]; then
-    # Native-resolution imaging mode: concat native scans -> image -> Flint mask -> deep image
-    # (populates MODEL_DATA directly on native_combined MS) -> uvsub_native (no averaging/predict)
-    native_calg_scan_pattern="${APPLYCAL_NATIVE_START_PATTERN/calB0/${calg_tag}}"
-    native_combined_calg_pattern="${NATIVE_OUT_SUBDIR}/*beam{beam:02d}*.${calg_tag}.ms"
+    # Native-resolution imaging mode: concat native scans -> optional RACS sky-model selfcal
+    # -> image -> Flint mask -> deep image (populates MODEL_DATA on native_combined MS) -> uvsub_native
+    native_calg_scan_pattern="${APPLYCAL_NATIVE_START_PATTERN/calB0/${cont_calg_tag}}"
+    native_combined_calg_pattern="${NATIVE_OUT_SUBDIR}/*beam{beam:02d}*.${cont_calg_tag}.ms"
 
     jid_cat_native=$( sbatch_submit "concat_native" "${CONCAT_NATIVE_TIME}" "${CONCAT_CPUS}" "${CONCAT_MEM}" "${ARRAY_SPEC}" "${RUN_CONCAT}" "${jid_cont_apply}" \
                       SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" OUT_ROOT="${NATIVE_OUT_ROOT}" OUT_SUBDIR="${NATIVE_OUT_SUBDIR}" PATTERN="${native_calg_scan_pattern}" \
                       PYTHON="${CONCAT_PYTHON}" SCRIPT="${CONCAT_SCRIPT}" CONCAT_OPTS="--no-timeaverage" )
     jid_cat_native=$(chain "$jid_cat_native" "concat_native")
 
-    jid_cont_img_init=$( sbatch_submit "wsclean_cont_selfcal_init" "${CONT_SELFCAL_NATIVE_WSCLEAN_TIME:-02:00:00}" "${WSCLEAN_CPUS}" "${CONT_SELFCAL_NATIVE_WSCLEAN_MEM:-20G}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_cat_native}" \
-                         SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_calg_pattern}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
+    if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+      jid_sc0=$( sbatch_submit "skymodel_selfcal_0" "${SKYMODEL_TIME:-00:45:00}" "${SKYMODEL_CPUS:-4}" "${SKYMODEL_MEM:-12G}" "${ARRAY_SPEC}" "${RUN_SKYMODEL_SELFCAL:-${SCRIPT_DIR}/scripts/slurm/run_skymodel_selfcal_beams.sh}" "${jid_cat_native}" \
+                 SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_calg_pattern}" BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" \
+                 FLINT_CASA_SIF="${FLINT_CASA_SIF}" FLINT_CALIBRATE_SIF="${FLINT_CALIBRATE_SIF:-${CONTAINER_DIR}/flint-containers_calibrate.sif}" \
+                 SKYMODEL_SCRIPT="${SKYMODEL_SCRIPT:-${SCRIPT_DIR}/src/skymodel/skymodel_predict.py}" SELFCAL_SCRIPT="${SELFCAL_SCRIPT}" \
+                 SKYMODEL_CATALOGUE_PATH="${SKYMODEL_CATALOGUE_PATH:-${SCRIPT_DIR}/catalogues/RACS-low3_flint_components.fits}" SKYMODEL_CATALOGUE_FREQ="${SKYMODEL_CATALOGUE_FREQ:-943491000.0}" \
+                 SKYMODEL_CATALOGUE_FREQ_COL="${SKYMODEL_CATALOGUE_FREQ_COL:-}" SKYMODEL_CATALOGUE_FREQ_UNIT="${SKYMODEL_CATALOGUE_FREQ_UNIT:-Hz}" \
+                 SKYMODEL_CATALOGUE_RA_COL="${SKYMODEL_CATALOGUE_RA_COL:-RA}" SKYMODEL_CATALOGUE_DEC_COL="${SKYMODEL_CATALOGUE_DEC_COL:-DEC}" \
+                 SKYMODEL_CATALOGUE_RADEC_UNIT="${SKYMODEL_CATALOGUE_RADEC_UNIT:-deg}" \
+                 SKYMODEL_CATALOGUE_FLUX_COL="${SKYMODEL_CATALOGUE_FLUX_COL:-Total_flux}" SKYMODEL_CATALOGUE_FLUX_UNIT="${SKYMODEL_CATALOGUE_FLUX_UNIT:-Jy}" \
+                 SKYMODEL_CATALOGUE_NAME_COL="${SKYMODEL_CATALOGUE_NAME_COL:-Gaussian_ID}" \
+                 SKYMODEL_CATALOGUE_MAJ_COL="${SKYMODEL_CATALOGUE_MAJ_COL:-DC_Maj}" SKYMODEL_CATALOGUE_MIN_COL="${SKYMODEL_CATALOGUE_MIN_COL:-DC_Min}" \
+                 SKYMODEL_CATALOGUE_PA_COL="${SKYMODEL_CATALOGUE_PA_COL:-DC_PA}" SKYMODEL_CATALOGUE_SHAPE_UNIT="${SKYMODEL_CATALOGUE_SHAPE_UNIT:-deg}" \
+                 SKYMODEL_CATALOGUE_SIZES_DECONVOLVED="${SKYMODEL_CATALOGUE_SIZES_DECONVOLVED:-true}" \
+                 SKYMODEL_CATALOGUE_PSF_MAJ_COL="${SKYMODEL_CATALOGUE_PSF_MAJ_COL:-}" SKYMODEL_CATALOGUE_PSF_MIN_COL="${SKYMODEL_CATALOGUE_PSF_MIN_COL:-}" \
+                 SKYMODEL_CATALOGUE_PSF_PA_COL="${SKYMODEL_CATALOGUE_PSF_PA_COL:-}" \
+                 SKYMODEL_CATALOGUE_ALPHA_COL="${SKYMODEL_CATALOGUE_ALPHA_COL:-}" SKYMODEL_CATALOGUE_BETA_COL="${SKYMODEL_CATALOGUE_BETA_COL:-}" \
+                 SKYMODEL_REF_CAT_DIR="${SKYMODEL_REF_CAT_DIR:-}" SKYMODEL_REF_NAME="${SKYMODEL_REF_NAME:-}" \
+                 SKYMODEL_HOLOFILE="${SKYMODEL_HOLOFILE:-auto}" SKYMODEL_HOLOGRAPHY_TAPER="${SKYMODEL_HOLOGRAPHY_TAPER:-true}" \
+                 SKYMODEL_ROTATE_PA="${SKYMODEL_ROTATE_PA:-true}" SKYMODEL_ASSUMED_ALPHA="${SKYMODEL_ASSUMED_ALPHA:--0.83}" \
+                 SKYMODEL_ASSUMED_BETA="${SKYMODEL_ASSUMED_BETA:-0.0}" SKYMODEL_FLUX_CUTOFF="${SKYMODEL_FLUX_CUTOFF:-0.02}" \
+                 SKYMODEL_FWHM_SCALE_CUTOFF="${SKYMODEL_FWHM_SCALE_CUTOFF:-1.0}" SKYMODEL_WRITE_DS9_REGION="${SKYMODEL_WRITE_DS9_REGION:-false}" \
+                 SKYMODEL_PREDICT_MODE="${SKYMODEL_PREDICT_MODE:-auto}" \
+                 SKYMODEL_SC_SOLINT="${SKYMODEL_SC_SOLINT:-60s}" SKYMODEL_SC_FIELD="${SC_FIELD}" SKYMODEL_SC_SPW="${SC_SPW}" \
+                 SKYMODEL_SC_REFANT="${SC_REFANT}" SKYMODEL_SC_COMBINE="${SC_COMBINE}" SKYMODEL_SC_MINSNR="${SKYMODEL_SC_MINSNR:-0.0}" \
+                 SKYMODEL_SC_PARANG="${SC_PARANG}" SKYMODEL_SC_PREFIX="${SKYMODEL_SC_PREFIX:-selfcal0_skymodel_p}" \
+                 SKYMODEL_SC_PLOT_DIR="plots" SKYMODEL_SC_APPLY_CALWT="${SC_APPLY_CALWT}" \
+                 SKYMODEL_SC_NSPWS="${SKYMODEL_SC_NSPWS:-1}" SKYMODEL_SC_UVRANGE="${SKYMODEL_SC_UVRANGE:-${SC_UVRANGE}}" )
+      jid_before_cont_img=$(chain "$jid_sc0" "skymodel_selfcal_0")
+      native_combined_img_pattern="${NATIVE_OUT_SUBDIR}/*beam{beam:02d}*.selfcal_0.ms"
+      native_uvsub_ext="selfcal_0"
+    else
+      jid_before_cont_img="${jid_cat_native}"
+      native_combined_img_pattern="${native_combined_calg_pattern}"
+      native_uvsub_ext="${cont_calg_tag}"
+    fi
+
+    jid_cont_img_init=$( sbatch_submit "wsclean_cont_selfcal_init" "${CONT_SELFCAL_NATIVE_WSCLEAN_TIME:-02:00:00}" "${WSCLEAN_CPUS}" "${CONT_SELFCAL_NATIVE_WSCLEAN_MEM:-20G}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_before_cont_img}" \
+                         SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_img_pattern}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
                          IMG_TAG="cont_selfcal_init" INDEX="0" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${cont_wsclean_init_opts}" IGNORE_QC_FAIL="1" )
     jid_cont_img_init=$(chain "$jid_cont_img_init" "wsclean_cont_selfcal_init")
 
     jid_cont_fm=$( sbatch_submit "flintmask_cont_selfcal" "${CONT_SELFCAL_FM_TIME:-00:15:00}" "${CONT_SELFCAL_FM_CPUS:-1}" "${CONT_SELFCAL_FM_MEM:-2G}" "${ARRAY_SPEC}" "${RUN_CONT_SELFCAL_FLINTMASK:-${SCRIPT_DIR}/scripts/slurm/run_flintmask_beams.sh}" "${jid_cont_img_init}" \
-                   SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_calg_pattern}" IMG_TAG="cont_selfcal_init" INDEX="0" \
+                   SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_img_pattern}" IMG_TAG="cont_selfcal_init" INDEX="0" \
                    FLOOD_FILL_POSITIVE_SEED_CLIP="${CONT_SELFCAL_SEED_CLIP:-1.1}" \
                    FLOOD_FILL_POSITIVE_FLOOD_CLIP="${CONT_SELFCAL_FLOOD_CLIP:-0.7}" \
                    FLOOD_FILL_MAC_BOX_SIZE="${CONT_SELFCAL_MAC_BOX_SIZE:-350}" \
@@ -511,7 +580,7 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
     jid_cont_fm=$(chain "$jid_cont_fm" "flintmask_cont_selfcal")
 
     jid_img_final=$( sbatch_submit "wsclean_cont_selfcal_final" "${CONT_SELFCAL_NATIVE_WSCLEAN_TIME:-02:00:00}" "${WSCLEAN_CPUS}" "${CONT_SELFCAL_NATIVE_WSCLEAN_MEM:-20G}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_cont_fm}" \
-                     SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_calg_pattern}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
+                     SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_img_pattern}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
                      IMG_TAG="${final_img_tag}" INDEX="0" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${cont_wsclean_final_opts}" \
                      FITS_MASK_TAG="cont_selfcal_init" FITS_MASK_INDEX="0" \
                      KEEP_RESIDUALS=1 IGNORE_QC_FAIL="1" )
@@ -525,22 +594,21 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
     jid_cp_final=$(chain "$jid_cp_final" "copy_continuum")
 
     jid_uvs_native=$( sbatch_submit "uvsub_native" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_UVSUB}" "${jid_img_final}" \
-                      SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_calg_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
-                      BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="0" EXTENSION="${calg_tag}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
+                      SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_img_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
+                      BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="0" EXTENSION="${native_uvsub_ext}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
     jid_uvs_native=$(chain "$jid_uvs_native" "uvsub_native")
 
     jid_native_uvsub_ready="${jid_uvs_native}"
   else
-    # Averaged continuum imaging mode: average calibrated native scans -> concat -> init image
-    # -> Flint mask -> deep image -> predict into calibrated native scans -> uvsub -> concat_native
-    avg_calg_input_pattern="${AVERAGE_INPUT_PATTERN/calB0/${calg_tag}}"
-    flag_avg_calg_pattern="${FLAG_AVG_PATTERN/calB0/${calg_tag}}"
-    concat_avg_calg_pattern="${CONCAT_AVG_INPUT_PATTERN/calB0/${calg_tag}}"
-    wsclean_avg_calg_pattern="${WSCLEAN_PATTERN/calB0/${calg_tag}}"
-    uvsub_concat_calg_pattern="${UVSUB_CONCAT_INPUT_PATTERN/calB0/${calg_tag}}"
-    cb_srclist_calg_pattern="${CB_SOURCE_LIST_PATTERN/calB0/${calg_tag}}"
-    cb_native_calg_pattern="${CB_NATIVE_INPUT_PATTERN/calB0/${calg_tag}}"
-    uvsub_native_calg_pattern="${UVSUB_NATIVE_INPUT_PATTERN/calB0/${calg_tag}}"
+    # Averaged continuum imaging mode: average calibrated native scans -> concat
+    # -> optional RACS sky-model selfcal -> init image -> Flint mask -> deep image
+    # -> optional apply G0 to native scans -> predict model into native scans -> uvsub -> concat_native
+    avg_calg_input_pattern="${AVERAGE_INPUT_PATTERN/calB0/${cont_calg_tag}}"
+    flag_avg_calg_pattern="${FLAG_AVG_PATTERN/calB0/${cont_calg_tag}}"
+    concat_avg_calg_pattern="${CONCAT_AVG_INPUT_PATTERN/calB0/${cont_calg_tag}}"
+    wsclean_avg_calg_pattern="${WSCLEAN_PATTERN/calB0/${cont_calg_tag}}"
+    cb_native_calg_pattern="${CB_NATIVE_INPUT_PATTERN/calB0/${final_native_tag}}"
+    uvsub_native_calg_pattern="${UVSUB_NATIVE_INPUT_PATTERN/calB0/${final_native_tag}}"
 
     jid_av1=$( sbatch_submit "average" "${AVERAGE_TIME}" "${AVERAGE_CPUS}" "${AVERAGE_MEM}" "${BIGARRAY_SPEC}" "${RUN_AVERAGE}" "${jid_cont_apply}" \
                SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${avg_calg_input_pattern}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${AVERAGE_SCRIPT}" PYTHON="${AVERAGE_PYTHON}" TIMEBIN="${TIMEBIN}" )
@@ -555,13 +623,54 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
                PYTHON="${CONCAT_PYTHON}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${CONCAT_SCRIPT}" )
     jid_cat=$(chain "$jid_cat" "concat")
 
-    jid_cont_img_init=$( sbatch_submit "wsclean_cont_selfcal_init" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_cat}" \
-                         SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${wsclean_avg_calg_pattern}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
+    if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+      jid_sc0=$( sbatch_submit "skymodel_selfcal_0" "${SKYMODEL_TIME:-00:45:00}" "${SKYMODEL_CPUS:-4}" "${SKYMODEL_MEM:-12G}" "${ARRAY_SPEC}" "${RUN_SKYMODEL_SELFCAL:-${SCRIPT_DIR}/scripts/slurm/run_skymodel_selfcal_beams.sh}" "${jid_cat}" \
+                 SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${wsclean_avg_calg_pattern}" BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" \
+                 FLINT_CASA_SIF="${FLINT_CASA_SIF}" FLINT_CALIBRATE_SIF="${FLINT_CALIBRATE_SIF:-${CONTAINER_DIR}/flint-containers_calibrate.sif}" \
+                 SKYMODEL_SCRIPT="${SKYMODEL_SCRIPT:-${SCRIPT_DIR}/src/skymodel/skymodel_predict.py}" SELFCAL_SCRIPT="${SELFCAL_SCRIPT}" \
+                 SKYMODEL_CATALOGUE_PATH="${SKYMODEL_CATALOGUE_PATH:-${SCRIPT_DIR}/catalogues/RACS-low3_flint_components.fits}" SKYMODEL_CATALOGUE_FREQ="${SKYMODEL_CATALOGUE_FREQ:-943491000.0}" \
+                 SKYMODEL_CATALOGUE_FREQ_COL="${SKYMODEL_CATALOGUE_FREQ_COL:-}" SKYMODEL_CATALOGUE_FREQ_UNIT="${SKYMODEL_CATALOGUE_FREQ_UNIT:-Hz}" \
+                 SKYMODEL_CATALOGUE_RA_COL="${SKYMODEL_CATALOGUE_RA_COL:-RA}" SKYMODEL_CATALOGUE_DEC_COL="${SKYMODEL_CATALOGUE_DEC_COL:-DEC}" \
+                 SKYMODEL_CATALOGUE_RADEC_UNIT="${SKYMODEL_CATALOGUE_RADEC_UNIT:-deg}" \
+                 SKYMODEL_CATALOGUE_FLUX_COL="${SKYMODEL_CATALOGUE_FLUX_COL:-Total_flux}" SKYMODEL_CATALOGUE_FLUX_UNIT="${SKYMODEL_CATALOGUE_FLUX_UNIT:-Jy}" \
+                 SKYMODEL_CATALOGUE_NAME_COL="${SKYMODEL_CATALOGUE_NAME_COL:-Gaussian_ID}" \
+                 SKYMODEL_CATALOGUE_MAJ_COL="${SKYMODEL_CATALOGUE_MAJ_COL:-DC_Maj}" SKYMODEL_CATALOGUE_MIN_COL="${SKYMODEL_CATALOGUE_MIN_COL:-DC_Min}" \
+                 SKYMODEL_CATALOGUE_PA_COL="${SKYMODEL_CATALOGUE_PA_COL:-DC_PA}" SKYMODEL_CATALOGUE_SHAPE_UNIT="${SKYMODEL_CATALOGUE_SHAPE_UNIT:-deg}" \
+                 SKYMODEL_CATALOGUE_SIZES_DECONVOLVED="${SKYMODEL_CATALOGUE_SIZES_DECONVOLVED:-true}" \
+                 SKYMODEL_CATALOGUE_PSF_MAJ_COL="${SKYMODEL_CATALOGUE_PSF_MAJ_COL:-}" SKYMODEL_CATALOGUE_PSF_MIN_COL="${SKYMODEL_CATALOGUE_PSF_MIN_COL:-}" \
+                 SKYMODEL_CATALOGUE_PSF_PA_COL="${SKYMODEL_CATALOGUE_PSF_PA_COL:-}" \
+                 SKYMODEL_CATALOGUE_ALPHA_COL="${SKYMODEL_CATALOGUE_ALPHA_COL:-}" SKYMODEL_CATALOGUE_BETA_COL="${SKYMODEL_CATALOGUE_BETA_COL:-}" \
+                 SKYMODEL_REF_CAT_DIR="${SKYMODEL_REF_CAT_DIR:-}" SKYMODEL_REF_NAME="${SKYMODEL_REF_NAME:-}" \
+                 SKYMODEL_HOLOFILE="${SKYMODEL_HOLOFILE:-auto}" SKYMODEL_HOLOGRAPHY_TAPER="${SKYMODEL_HOLOGRAPHY_TAPER:-true}" \
+                 SKYMODEL_ROTATE_PA="${SKYMODEL_ROTATE_PA:-true}" SKYMODEL_ASSUMED_ALPHA="${SKYMODEL_ASSUMED_ALPHA:--0.83}" \
+                 SKYMODEL_ASSUMED_BETA="${SKYMODEL_ASSUMED_BETA:-0.0}" SKYMODEL_FLUX_CUTOFF="${SKYMODEL_FLUX_CUTOFF:-0.02}" \
+                 SKYMODEL_FWHM_SCALE_CUTOFF="${SKYMODEL_FWHM_SCALE_CUTOFF:-1.0}" SKYMODEL_WRITE_DS9_REGION="${SKYMODEL_WRITE_DS9_REGION:-false}" \
+                 SKYMODEL_PREDICT_MODE="${SKYMODEL_PREDICT_MODE:-auto}" \
+                 SKYMODEL_SC_SOLINT="${SKYMODEL_SC_SOLINT:-60s}" SKYMODEL_SC_FIELD="${SC_FIELD}" SKYMODEL_SC_SPW="${SC_SPW}" \
+                 SKYMODEL_SC_REFANT="${SC_REFANT}" SKYMODEL_SC_COMBINE="${SC_COMBINE}" SKYMODEL_SC_MINSNR="${SKYMODEL_SC_MINSNR:-0.0}" \
+                 SKYMODEL_SC_PARANG="${SC_PARANG}" SKYMODEL_SC_PREFIX="${SKYMODEL_SC_PREFIX:-selfcal0_skymodel_p}" \
+                 SKYMODEL_SC_PLOT_DIR="plots" SKYMODEL_SC_APPLY_CALWT="${SC_APPLY_CALWT}" \
+                 SKYMODEL_SC_NSPWS="${SKYMODEL_SC_NSPWS:-1}" SKYMODEL_SC_UVRANGE="${SKYMODEL_SC_UVRANGE:-${SC_UVRANGE}}" )
+      jid_before_cont_img=$(chain "$jid_sc0" "skymodel_selfcal_0")
+      cont_img_pattern="${WSCLEAN_PATTERN/calB0/selfcal_0}"
+      uvsub_concat_cont_pattern="${UVSUB_CONCAT_INPUT_PATTERN/calB0/selfcal_0}"
+      cb_srclist_cont_pattern="${CB_SOURCE_LIST_PATTERN/calB0/selfcal_0}"
+      uvsub_concat_ext="selfcal_0"
+    else
+      jid_before_cont_img="${jid_cat}"
+      cont_img_pattern="${wsclean_avg_calg_pattern}"
+      uvsub_concat_cont_pattern="${UVSUB_CONCAT_INPUT_PATTERN/calB0/${cont_calg_tag}}"
+      cb_srclist_cont_pattern="${CB_SOURCE_LIST_PATTERN/calB0/${cont_calg_tag}}"
+      uvsub_concat_ext="${cont_calg_tag}"
+    fi
+
+    jid_cont_img_init=$( sbatch_submit "wsclean_cont_selfcal_init" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_before_cont_img}" \
+                         SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${cont_img_pattern}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
                          IMG_TAG="cont_selfcal_init" INDEX="0" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${cont_wsclean_init_opts}" IGNORE_QC_FAIL="1" )
     jid_cont_img_init=$(chain "$jid_cont_img_init" "wsclean_cont_selfcal_init")
 
     jid_cont_fm=$( sbatch_submit "flintmask_cont_selfcal" "${CONT_SELFCAL_FM_TIME:-00:15:00}" "${CONT_SELFCAL_FM_CPUS:-1}" "${CONT_SELFCAL_FM_MEM:-2G}" "${ARRAY_SPEC}" "${RUN_CONT_SELFCAL_FLINTMASK:-${SCRIPT_DIR}/scripts/slurm/run_flintmask_beams.sh}" "${jid_cont_img_init}" \
-                   SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${wsclean_avg_calg_pattern}" IMG_TAG="cont_selfcal_init" INDEX="0" \
+                   SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${cont_img_pattern}" IMG_TAG="cont_selfcal_init" INDEX="0" \
                    FLOOD_FILL_POSITIVE_SEED_CLIP="${CONT_SELFCAL_SEED_CLIP:-1.1}" \
                    FLOOD_FILL_POSITIVE_FLOOD_CLIP="${CONT_SELFCAL_FLOOD_CLIP:-0.7}" \
                    FLOOD_FILL_MAC_BOX_SIZE="${CONT_SELFCAL_MAC_BOX_SIZE:-350}" \
@@ -570,7 +679,7 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
     jid_cont_fm=$(chain "$jid_cont_fm" "flintmask_cont_selfcal")
 
     jid_img_final=$( sbatch_submit "wsclean_cont_selfcal_final" "${WSCLEAN_TIME}" "${WSCLEAN_CPUS}" "${WSCLEAN_MEM}" "${ARRAY_SPEC}" "${RUN_WSCLEAN}" "${jid_cont_fm}" \
-                     SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${wsclean_avg_calg_pattern}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
+                     SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${cont_img_pattern}" FLINT_WSCLEAN_SIF="${FLINT_WSCLEAN_SIF}" \
                      IMG_TAG="${final_img_tag}" INDEX="0" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${cont_wsclean_final_opts}" \
                      FITS_MASK_TAG="cont_selfcal_init" FITS_MASK_INDEX="0" \
                      KEEP_RESIDUALS=1 IGNORE_QC_FAIL="1" )
@@ -584,14 +693,25 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
     jid_cp_final=$(chain "$jid_cp_final" "copy_continuum")
 
     jid_uvsub_concat=$( sbatch_submit "uvsub_concat" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_UVSUB}" "${jid_img_final}" \
-                        SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${uvsub_concat_calg_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
-                        BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="0" EXTENSION="${calg_tag}" \
+                        SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${uvsub_concat_cont_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
+                        BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="0" EXTENSION="${uvsub_concat_ext}" \
                         OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
     jid_uvsub_concat=$(chain "$jid_uvsub_concat" "uvsub_concat")
 
-    jid_predict_native=$( sbatch_submit "predict_native" "${CB_TIME}" "${CB_CPUS}" "${CB_MEM}" "${ARRAY_SPEC}" "${RUN_CB}" "${jid_img_final}" \
+    if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
+      # Apply Round 0 RACS sky-model phase gains (G0) to continuum-calibrated native scans
+      native_calg_in_pattern="${APPLYCAL_NATIVE_START_PATTERN/calB0/${cont_calg_tag}}"
+      jid_apply_sm_native=$( sbatch_submit "applycal_skymodel_native" "${APPLYCAL_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_APPLYCAL}" "${jid_img_final}" \
+                             SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_calg_in_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" BIND_SRC="${BIND_SRC}" \
+                             SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLYCAL_SCRIPT}" CAL_DIR="${CONT_OUT_SUBDIR}/${CONT_CALTABLE_DIR:-caltables}" EXTENSION="G0" DELETE_PREVIOUS="" LAST_INDEX="${last_idx}" )
+      jid_before_predict=$(chain "$jid_apply_sm_native" "applycal_skymodel_native")
+    else
+      jid_before_predict="${jid_img_final}"
+    fi
+
+    jid_predict_native=$( sbatch_submit "predict_native" "${CB_TIME}" "${CB_CPUS}" "${CB_MEM}" "${ARRAY_SPEC}" "${RUN_CB}" "${jid_before_predict}" \
                           SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${cb_native_calg_pattern}" IMG_TAG="${final_img_tag}" OUTPUT_COLUMN="${CB_OUTPUT_COLUMN}" \
-                          CB_SUBDIR="${CB_SUBDIR}" CB_SRCLIST_SUBDIR="${CB_SRCLIST_SUBDIR}" SOURCE_LIST_PATTERN="${cb_srclist_calg_pattern}" INDEX="0" NUM_WORKERS="${CB_NUM_WORKERS}" ROW_CHUNKS="${CB_ROW_CHUNKS}" MODEL_CHUNKS="${CB_MODEL_CHUNKS}" \
+                          CB_SUBDIR="${CB_SUBDIR}" CB_SRCLIST_SUBDIR="${CB_SRCLIST_SUBDIR}" SOURCE_LIST_PATTERN="${cb_srclist_cont_pattern}" INDEX="0" NUM_WORKERS="${CB_NUM_WORKERS}" ROW_CHUNKS="${CB_ROW_CHUNKS}" MODEL_CHUNKS="${CB_MODEL_CHUNKS}" \
                           MEMORY_FRACTION="${CB_MEMORY_FRACTION}" CB_DISTRIBUTED="${CB_DISTRIBUTED}" CB_DASK_MODE="${CB_DASK_MODE}" \
                           CB_DASK_LOCAL_NWORKERS="${CB_DASK_LOCAL_NWORKERS}" CB_DASK_LOCAL_WORKER_CPUS="${CB_DASK_LOCAL_WORKER_CPUS}" CB_DASK_LOCAL_WORKER_MEM="${CB_DASK_LOCAL_WORKER_MEM}" \
                           CB_DASK_SLURM_NWORKERS="${CB_DASK_SLURM_NWORKERS}" CB_DASK_SLURM_WORKER_CPUS="${CB_DASK_SLURM_WORKER_CPUS}" CB_DASK_SLURM_WORKER_MEM="${CB_DASK_SLURM_WORKER_MEM}" \
@@ -601,7 +721,7 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
 
     jid_uvs_native=$( sbatch_submit "uvsub_native" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_UVSUB}" "${jid_predict_native}" \
                       SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${uvsub_native_calg_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
-                      BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="0" EXTENSION="${calg_tag}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
+                      BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="0" EXTENSION="${final_native_tag}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
     jid_uvs_native=$(chain "$jid_uvs_native" "uvsub_native")
 
     jid_cat_native=$( sbatch_submit "concat_native" "${CONCAT_NATIVE_TIME}" "${CONCAT_CPUS}" "${CONCAT_MEM}" "${ARRAY_SPEC}" "${RUN_CONCAT}" "${jid_uvs_native}" \

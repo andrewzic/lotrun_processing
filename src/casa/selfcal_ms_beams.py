@@ -83,8 +83,8 @@ def main():
         raise ValueError(f"Invalid self-calibration index: {args.index}")
     
     if "cracoData" in args.ms:
-        # craco data
-        new_ms = args.ms.replace(".calB0.ms", f".selfcal_{args.index}.ms")
+        # craco data (supports both .calB0.ms and .calG<N>.ms inputs)
+        new_ms = re.sub(r"\.cal(?:B0|G\d+)\.ms$", f".selfcal_{args.index}.ms", args.ms)
     elif "scienceData" in args.ms:
         # continuum data is already bp calibrated and ends with _averaged_cal.leakage.ms
         new_ms = args.ms.replace("_averaged_cal.leakage.ms", f".selfcal_{args.index}.ms")
@@ -118,8 +118,9 @@ def main():
         raise ValueError("ERROR: MODEL_DATA column not found; gaincal divides DATA by MODEL. Ensure you have predicted a model (e.g., via crystalball) before self-cal.")
     
     if "cracoData" in args.ms:
-        # craco data
-        caltable = os.path.join(os.path.dirname(ms), "caltables", f"{os.path.basename(ms).replace('.calB0.ms', '')}_{args.caltable_prefix}.sol{index}_{solint}.G{index}")
+        # craco data (supports both .calB0.ms and .calG<N>.ms inputs)
+        ms_stem = re.sub(r"\.cal(?:B0|G\d+)\.ms$", "", os.path.basename(ms))
+        caltable = os.path.join(os.path.dirname(ms), "caltables", f"{ms_stem}_{args.caltable_prefix}.sol{index}_{solint}.G{index}")
     elif "scienceData" in args.ms:
         # continuum data is already bp calibrated and ends with _averaged_cal.leakage.ms
         caltable = os.path.join(os.path.dirname(ms), "caltables", f"{os.path.basename(ms).replace('_averaged_cal.leakage.ms', '')}_{args.caltable_prefix}.sol{index}_{solint}.G{index}")

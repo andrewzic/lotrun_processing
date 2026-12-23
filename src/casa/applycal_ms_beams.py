@@ -47,7 +47,7 @@ def main():
     from ms_tools import remove_ms_safely
 
     last_index = os.environ.get("LAST_INDEX")
-    if last_index and args.extension == "G*":
+    if last_index and args.extension.startswith("G"):
         target_ext = f"G{last_index}"
     else:
         target_ext = None

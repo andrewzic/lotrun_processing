@@ -17,7 +17,7 @@ module load apptainer
 SBID=${SBID:-SB82418}
 DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
 PATTERN=${PATTERN:-"20????????????/*beam{beam:02d}*.20????????????.calB0.ms"}
-SOURCE_CAL_DIR=${SOURCE_CAL_DIR:-"continuum_visibilities/caltables"}
+SOURCE_CAL_DIR=${SOURCE_CAL_DIR:-"auto"}
 OUTPUT_CAL_DIR=${OUTPUT_CAL_DIR:-"caltables_from_continuum"}
 INDEX=${INDEX:-1}
 OUTPUT_SUFFIX=${OUTPUT_SUFFIX:-"calG${INDEX}"}
