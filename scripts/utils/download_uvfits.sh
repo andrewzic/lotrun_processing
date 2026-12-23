@@ -32,7 +32,7 @@ sbid_num="${SBID_INPUT#SB}"
 SBID="SB${sbid_num}"
 
 USER=$( whoami )
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
+DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/scratch3/zic006/lotrun}/data}"
 DEST_DIR="${DATA_ROOT}/${SBID}"
 
 mkdir -p "${DEST_DIR}"
@@ -54,13 +54,13 @@ if [ "${ORGANIZE_ONLY}" -eq 0 ]; then
     fi
 
     # Ensure vis_download is available in PATH or use virtual environment / modules
-    VENV_PATH="${VENV_PATH:-/fred/oz451/azic/scripts/crystalball_nt}"
+    VENV_PATH="${VENV_PATH:-${CRYSTALBALL_ENV:-${USER_PATH:-/scratch3/zic006/lotrun}/scripts/crystalball_env}}"
     
-    # Attempt module loading if running in an environment with Lmod
+    # Attempt module loading if running in an environment with Lmod/Modules
     if command -v module &>/dev/null || type module &>/dev/null; then
-        module load python-scientific/3.11.5-foss-2023b 2>/dev/null || \
-        module load Python/3.11.3-GCCcore-12.3.0 2>/dev/null || \
-        module load Python 2>/dev/null || true
+        module load "${LOTRUN_PYTHON_MODULE:-python/3.12.0}" 2>/dev/null || \
+        module load python/3.12.0 2>/dev/null || \
+        module load python 2>/dev/null || true
     fi
 
     VIS_CMD=()
@@ -85,6 +85,10 @@ if [ "${ORGANIZE_ONLY}" -eq 0 ]; then
             /usr/bin/python3; do
             [ -x "${cand}" ] || continue
             if "${cand}" -c "import vis_downloader" 2>/dev/null; then
+                VIS_CMD=("${cand}" -m vis_downloader.async_download)
+                break
+            elif PYTHONPATH="${VENV_PATH}/lib/python3.12/site-packages:${PYTHONPATH:-}" "${cand}" -c "import vis_downloader" 2>/dev/null; then
+                export PYTHONPATH="${VENV_PATH}/lib/python3.12/site-packages:${PYTHONPATH:-}"
                 VIS_CMD=("${cand}" -m vis_downloader.async_download)
                 break
             elif PYTHONPATH="${VENV_PATH}/lib/python3.11/site-packages:${PYTHONPATH:-}" "${cand}" -c "import vis_downloader" 2>/dev/null; then

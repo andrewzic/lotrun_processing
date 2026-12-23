@@ -13,9 +13,11 @@ set -euo pipefail
 SBID="${SBID:-}"
 CASDA_USERNAME="${CASDA_USERNAME:-}"
 DOWNLOAD_WORKERS="${DOWNLOAD_WORKERS:-16}"
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-SCRIPT_DIR="${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/${USER}/scripts/lotrun_processing}"
+DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/scratch3/zic006/lotrun}/data}"
+SCRIPT_DIR="${SCRIPT_DIR:-${USER_PATH:-/scratch3/zic006/lotrun}/scripts/lotrun_processing}"
 DL_SCRIPT="${DL_SCRIPT:-${SCRIPT_DIR}/scripts/utils/download_uvfits.sh}"
+CRYSTALBALL_ENV="${CRYSTALBALL_ENV:-${USER_PATH:-/scratch3/zic006/lotrun}/scripts/crystalball_env}"
+VENV_PATH="${VENV_PATH:-${CRYSTALBALL_ENV}}"
 
 mkdir -p logs
 
@@ -43,6 +45,6 @@ echo "DOWNLOAD_WORKERS: ${DOWNLOAD_WORKERS}"
 echo "DATA_ROOT:        ${DATA_ROOT}"
 echo "DL_SCRIPT:        ${DL_SCRIPT}"
 
-export SBID CASDA_USERNAME DOWNLOAD_WORKERS DATA_ROOT
+export SBID CASDA_USERNAME DOWNLOAD_WORKERS DATA_ROOT CRYSTALBALL_ENV VENV_PATH
 
 "${DL_SCRIPT}" "${SBID}" "${CASDA_USERNAME}" "${DOWNLOAD_WORKERS}"
