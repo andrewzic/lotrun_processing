@@ -367,9 +367,12 @@ SKYMODEL_SC_PREFIX="selfcal0_skymodel_p"
 #   - "native":   concat calibrated native scans -> init image -> Flint mask -> final deep
 #                 image (populates MODEL_DATA directly on native_combined MS) -> uvsub_native
 #                 (no averaging or separate predict stage)
+# CONTINUUM_CALTABLE_DIR="auto" discovers ASKAPsoft selfcal tables under
+# CalibrationTables/<field>/calparameters.selfcal.*beamXX*.tab and falls back
+# to CASA gaincal tables under continuum_visibilities/caltables.
 USE_CONTINUUM_SELFCAL="0"
 CONTINUUM_SELFCAL_IMAGE_MODE="averaged"
-CONTINUUM_CALTABLE_DIR="continuum_visibilities/caltables"
+CONTINUUM_CALTABLE_DIR="auto"
 CONTINUUM_ADAPTED_CALTABLE_DIR="caltables_from_continuum"
 CONTINUUM_SELFCAL_INDEX="1"
 CONTINUUM_SELFCAL_APPLYMODE="calflag"

@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """
-Adapt ASKAP continuum (scienceData) dual-polarisation self-calibration tables
-for application to single-polarisation (Stokes I labelled as XX) CRACO MSs.
+Adapt ASKAP continuum dual-polarisation self-calibration tables for application
+to single-polarisation (Stokes I labelled as XX) CRACO Measurement Sets.
+
+Supports two upstream continuum self-calibration table formats:
+  1. ASKAPsoft casacore tables (``CalibrationTables/<field>/calparameters.selfcal.*beamXX*.tab``)
+     containing ``TIME`` (MJD days), ``GAIN`` ``(ntime, nbeam, nant, npol)``, and
+     ``GAIN_VALID`` flags.
+  2. CASA gaincal tables (``continuum_visibilities/caltables/*beamXX*.G*``).
 
 Operations performed per source caltable (without modifying the originals):
   1. Polarisation reduction: combines phase-aligned (g_X, g_Y) solutions into a
@@ -9,11 +15,11 @@ Operations performed per source caltable (without modifying the originals):
      flag propagation and pol 1 flagged to match CRACO single-pol G tables.
   2. Antenna remapping: matches antennas between the source caltable and target
      CRACO MS by canonical ASKAP antenna name / station, verifying ECEF
-     positions within tolerance, and replaces the ANTENNA subtable.
-  3. Spectral-window consolidation: collapses multi-SPW (e.g. 8 x 1-channel)
-     G Jones tables into a single-SPW multi-channel B Jones table so CASA
-     applycal maps all sub-bands accurately onto 1-SPW CRACO MSs in a single
-     pass without splitting/re-combining the MS.
+     positions within tolerance when available, and writes the target MS
+     ANTENNA subtable.
+  3. Spectral-window mapping: consolidates multi-SPW CASA G Jones tables into a
+     single-SPW multi-channel B Jones table, or converts broadband ASKAPsoft
+     selfcal tables directly into a 1-SPW, 1-channel CASA G Jones table.
 """
 
 from __future__ import annotations
@@ -51,6 +57,7 @@ from ms_tools import (
 
 _G_EXT_RE = re.compile(r"\.G(\d+)$")
 _AK_NAME_RE = re.compile(r"^ak0*(\d+)$", re.IGNORECASE)
+_SECONDS_PER_DAY = 86400.0
 
 
 def parse_g_index(path: str) -> Optional[int]:
@@ -59,12 +66,24 @@ def parse_g_index(path: str) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
+def is_askapsoft_selfcal_path(path: str) -> bool:
+    """Return True if path basename matches an ASKAPsoft selfcal .tab table."""
+    base = os.path.basename(path.rstrip("/"))
+    return base.startswith("calparameters.selfcal.") and base.endswith(".tab")
+
+
 def discover_continuum_caltables(
     source_cal_dir: str,
     beam: int,
 ) -> Tuple[List[str], Optional[str]]:
     """
-    Discover continuum selfcal G1..GN caltables for a beam, sorted numerically.
+    Discover continuum selfcal tables for a beam.
+
+    Searches ``source_cal_dir`` for:
+      1. CASA gaincal tables matching ``*beam{beam:02d}*.G*``, sorted numerically
+         by G index.
+      2. ASKAPsoft selfcal tables matching ``calparameters.selfcal.*beam{beam:02d}*.tab``
+         directly in ``source_cal_dir`` or one level below (``<field>/``).
 
     Also checks the parent directory of ``source_cal_dir`` for a
     ``beam{beam:02d}_selfcal_failed.flag`` file.
@@ -81,19 +100,69 @@ def discover_continuum_caltables(
     flag_path = os.path.join(parent_dir, f"beam{beam:02d}_selfcal_failed.flag")
     failed_flag = flag_path if os.path.isfile(flag_path) else None
 
-    pattern = os.path.join(source_cal_dir, f"*beam{beam:02d}*.G*")
-    candidates = glob.glob(pattern)
-
+    # 1. CASA gaincal tables (*beamXX*.G<N>)
+    g_pattern = os.path.join(source_cal_dir, f"*beam{beam:02d}*.G*")
     indexed: List[Tuple[int, str]] = []
-    for path in candidates:
+    for path in glob.glob(g_pattern):
         if not os.path.isdir(path):
             continue
         idx = parse_g_index(path)
         if idx is not None:
             indexed.append((idx, path))
 
-    indexed.sort(key=lambda pair: (pair[0], pair[1]))
-    return [p for _, p in indexed], failed_flag
+    if indexed:
+        indexed.sort(key=lambda pair: (pair[0], pair[1]))
+        return [p for _, p in indexed], failed_flag
+
+    # 2. ASKAPsoft selfcal tables (directly or under <field>/ subdirectory)
+    tab_patterns = [
+        os.path.join(source_cal_dir, f"calparameters.selfcal.*beam{beam:02d}*.tab"),
+        os.path.join(source_cal_dir, "*", f"calparameters.selfcal.*beam{beam:02d}*.tab"),
+    ]
+    tab_matches: List[str] = []
+    seen = set()
+    for pat in tab_patterns:
+        for path in sorted(glob.glob(pat)):
+            if os.path.isdir(path) and path not in seen:
+                seen.add(path)
+                tab_matches.append(path)
+
+    return tab_matches, failed_flag
+
+
+def resolve_source_cal_dir(
+    data_root: str,
+    sbid: str,
+    source_cal_dir: str,
+    beam: int,
+) -> str:
+    """
+    Resolve ``source_cal_dir`` relative to ``<data_root>/<sbid>``.
+
+    When ``source_cal_dir`` is ``'auto'``, prefers ``CalibrationTables`` if it
+    contains ASKAPsoft selfcal tables for ``beam`` (directly or under
+    ``<field>/``), otherwise falls back to ``continuum_visibilities/caltables``.
+    """
+    if source_cal_dir.strip().lower() == "auto":
+        candidates = [
+            os.path.join(data_root, sbid, "CalibrationTables"),
+            os.path.join(data_root, sbid, "continuum_visibilities", "caltables"),
+        ]
+        for cand in candidates:
+            if not os.path.isdir(cand):
+                continue
+            tables, _ = discover_continuum_caltables(cand, beam)
+            if tables:
+                return cand
+        for cand in candidates:
+            if os.path.isdir(cand):
+                return cand
+        raise FileNotFoundError(
+            f"Auto-discovery could not find CalibrationTables or "
+            f"continuum_visibilities/caltables under {os.path.join(data_root, sbid)}"
+        )
+
+    return _resolve_dir(data_root, sbid, source_cal_dir)
 
 
 def canonicalise_antenna_name(name: str, station: str = "") -> str:
@@ -584,26 +653,309 @@ def _replace_antenna_subtable(target_ms: str, caltable_path: str) -> None:
         tb.close()
 
 
+def detect_caltable_format(table_path: str) -> str:
+    """
+    Identify whether ``table_path`` is a CASA caltable or an ASKAPsoft selfcal table.
+
+    Returns ``'casa'`` or ``'askapsoft_selfcal'``.
+    """
+    from casatools import table
+
+    tb = table()
+    tb.open(table_path)
+    try:
+        cols = set(tb.colnames())
+    finally:
+        tb.close()
+
+    if "CPARAM" in cols:
+        return "casa"
+    if "GAIN" in cols and "GAIN_VALID" in cols:
+        return "askapsoft_selfcal"
+    raise ValueError(
+        f"Unrecognised calibration table schema in {table_path}: columns={sorted(cols)}"
+    )
+
+
+def extract_askapsoft_selfcal_gains(
+    gain: np.ndarray,
+    gain_valid: np.ndarray,
+    times: np.ndarray,
+    time_units: str = "d",
+    beam: Optional[int] = None,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, int]:
+    """
+    Extract per-(time, antenna) dual-polarisation gains from ASKAPsoft selfcal arrays.
+
+    Args:
+        gain: Complex gain array of shape ``(n_time, n_beam, n_ant, n_pol)``.
+        gain_valid: Boolean validity array of identical shape (``True`` = valid).
+        times: 1D epoch array of shape ``(n_time,)``.
+        time_units: Quantum unit of ``times`` (``'d'`` for MJD days or ``'s'`` for MJD seconds).
+        beam: Expected beam index (used to disambiguate multi-beam tables).
+
+    Returns:
+        ``(row_times_s, row_intervals_s, cparam, flag, ant_ids, n_ant, beam_slot)``
+        where ``cparam`` and ``flag`` have CASA layout ``(n_pol, 1, n_row)`` with
+        ``n_row = n_time * n_ant`` ordered by ``(time_idx, ant_idx)``.
+    """
+    if gain.ndim != 4 or gain_valid.shape != gain.shape:
+        raise ValueError(
+            f"Expected 4D GAIN and matching GAIN_VALID; got {gain.shape} and {gain_valid.shape}."
+        )
+
+    n_time, n_beam, n_ant, n_pol = gain.shape
+    times_arr = np.asarray(times, dtype=np.float64)
+    if times_arr.shape != (n_time,):
+        raise ValueError(
+            f"TIME shape {times_arr.shape} does not match GAIN time axis ({n_time},)."
+        )
+
+    unit_clean = str(time_units).strip().lower()
+    if unit_clean in ("d", "day", "days"):
+        times_s = times_arr * _SECONDS_PER_DAY
+    elif unit_clean in ("s", "sec", "second", "seconds"):
+        times_s = times_arr.copy()
+    else:
+        raise ValueError(
+            f"Unsupported TIME QuantumUnits '{time_units}' in ASKAPsoft selfcal table."
+        )
+
+    valid_bool = np.asarray(gain_valid, dtype=bool)
+    populated_slots = [int(b) for b in range(n_beam) if np.any(valid_bool[:, b, :, :])]
+    if len(populated_slots) == 1:
+        beam_slot = populated_slots[0]
+    elif beam is not None and beam in populated_slots:
+        beam_slot = int(beam)
+    elif len(populated_slots) == 0:
+        beam_slot = 0
+    else:
+        raise ValueError(
+            f"Ambiguous multi-beam ASKAPsoft selfcal table: populated beam slots "
+            f"{populated_slots}, requested beam={beam}."
+        )
+
+    # Slice selected beam slot -> (n_time, n_ant, n_pol)
+    g_beam = np.asarray(gain[:, beam_slot, :, :], dtype=np.complex128)
+    v_beam = valid_bool[:, beam_slot, :, :]
+
+    # Flatten (n_time, n_ant) -> n_row ordered by (time_idx, ant_idx)
+    n_row = n_time * n_ant
+    cparam = np.transpose(g_beam.reshape(n_row, n_pol), (1, 0))[:, np.newaxis, :]
+    flag = np.transpose((~v_beam).reshape(n_row, n_pol), (1, 0))[:, np.newaxis, :]
+
+    row_times_s = np.repeat(times_s, n_ant)
+    ant_ids = np.tile(np.arange(n_ant, dtype=np.int32), n_time)
+
+    unique_t = np.sort(np.unique(times_s))
+    if len(unique_t) > 1:
+        diffs = np.diff(unique_t)
+        pos_diffs = diffs[diffs > 0]
+        med_dt = float(np.median(pos_diffs)) if len(pos_diffs) > 0 else 0.0
+    else:
+        med_dt = 0.0
+    row_intervals_s = np.full(n_row, med_dt, dtype=np.float64)
+
+    return row_times_s, row_intervals_s, cparam, flag, ant_ids, n_ant, beam_slot
+
+
+def adapt_askapsoft_selfcal_table(
+    src_tab: str,
+    dst_caltable: str,
+    target_ms: str,
+    beam: Optional[int] = None,
+    pos_tol_m: float = 1.0,
+    clobber: bool = True,
+) -> str:
+    """
+    Convert an ASKAPsoft continuum self-calibration table (``calparameters.selfcal.*.tab``)
+    into a CASA 1-SPW, 1-channel single-polarisation G Jones caltable for CRACO.
+
+    ASKAPsoft selfcal tables do not carry an ``ANTENNA`` subtable; axis 2 uses
+    ASKAP's canonical 0-based antenna ordering (``0..35`` -> ``ak01..ak36``),
+    which is matched against the target CRACO MS ``ANTENNA`` subtable by
+    canonical name/station.
+    """
+    from casatools import calibrater, table
+
+    if os.path.exists(dst_caltable) and not clobber:
+        print(f"Adapted caltable already exists (skipping): {dst_caltable}")
+        return dst_caltable
+
+    os.makedirs(os.path.dirname(os.path.abspath(dst_caltable)), exist_ok=True)
+
+    tb = table()
+    tb.open(src_tab)
+    try:
+        times_raw = np.asarray(tb.getcol("TIME"), dtype=np.float64)
+        time_kw = tb.getcolkeywords("TIME")
+        q_units = time_kw.get("QuantumUnits", None)
+        if q_units is None or len(q_units) == 0:
+            raise ValueError(
+                f"TIME column in {src_tab} is missing required QuantumUnits keyword."
+            )
+        time_unit = str(q_units[0])
+        # casatools returns (n_pol, n_ant, n_beam, n_time) -> transpose to (n_time, n_beam, n_ant, n_pol)
+        gain_ct = tb.getcol("GAIN")
+        valid_ct = tb.getcol("GAIN_VALID")
+    finally:
+        tb.close()
+
+    if gain_ct.ndim != 4:
+        raise ValueError(
+            f"Expected 4D GAIN column in {src_tab}; got shape {gain_ct.shape}."
+        )
+    gain = np.transpose(gain_ct, (3, 2, 1, 0))
+    gain_valid = np.transpose(valid_ct, (3, 2, 1, 0))
+
+    row_times_s, row_intervals_s, cparam, flag, src_ant1, n_ant, beam_slot = (
+        extract_askapsoft_selfcal_gains(
+            gain=gain,
+            gain_valid=gain_valid,
+            times=times_raw,
+            time_units=time_unit,
+            beam=beam,
+        )
+    )
+
+    # Map canonical ASKAP antenna indices (ak01..akNN) to target CRACO MS antenna IDs
+    src_names = [f"ak{i + 1:02d}" for i in range(n_ant)]
+    src_stations = ["ASKAP"] * n_ant
+    dst_names, dst_stations, dst_pos = _read_antenna_subtable(target_ms)
+    if not np.all(np.isfinite(dst_pos)):
+        raise ValueError(f"Target MS {target_ms} ANTENNA POSITION contains non-finite values.")
+    ant_mapping = build_antenna_mapping(
+        src_names,
+        src_stations,
+        None,
+        dst_names,
+        dst_stations,
+        dst_pos,
+        pos_tol_m=pos_tol_m,
+    )
+
+    out_cparam, out_flag, _, _, diag = combine_dualpol_to_stokes_i(cparam, flag)
+
+    keep_mask = np.array([int(a) in ant_mapping for a in src_ant1], dtype=bool)
+    if not np.any(keep_mask):
+        raise ValueError(f"No rows remain after antenna mapping for {src_tab}.")
+
+    f_times = row_times_s[keep_mask]
+    f_intervals = row_intervals_s[keep_mask]
+    f_ant1 = np.array([ant_mapping[int(a)] for a in src_ant1[keep_mask]], dtype=np.int32)
+    n_out = len(f_times)
+    f_ant2 = np.full(n_out, -1, dtype=np.int32)
+    f_fields = np.zeros(n_out, dtype=np.int32)
+    f_spws = np.zeros(n_out, dtype=np.int32)
+    f_scans = np.zeros(n_out, dtype=np.int32)
+    f_obs = np.zeros(n_out, dtype=np.int32)
+
+    f_cparam = out_cparam[:, :, keep_mask].astype(np.complex64)
+    f_flag = out_flag[:, :, keep_mask].astype(bool)
+    f_paramerr = np.zeros(f_cparam.shape, dtype=np.float32)
+    f_snr = np.where(~f_flag, 100.0, 0.0).astype(np.float32)
+    f_weight = np.where(~f_flag, 1.0, 0.0).astype(np.float32)
+
+    valid_p0 = ~f_flag[0, 0, :]
+    amp_med = float(np.median(np.abs(f_cparam[0, 0, valid_p0]))) if np.any(valid_p0) else float("nan")
+    ph_std = (
+        float(np.std(np.angle(f_cparam[0, 0, valid_p0], deg=True)))
+        if np.any(valid_p0)
+        else float("nan")
+    )
+    print(
+        f"Converting ASKAPsoft selfcal {os.path.basename(src_tab)} -> {os.path.basename(dst_caltable)}: "
+        f"beam_slot={beam_slot}, n_time={len(times_raw)}, dt={f_intervals[0]:.1f}s, "
+        f"mapped_ants={len(ant_mapping)}/{n_ant}, "
+        f"both_valid={diag['n_both_valid']}, only_x={diag['n_only_x']}, "
+        f"only_y={diag['n_only_y']}, flagged={diag['n_flagged']}, "
+        f"amp_med={amp_med:.4f}, phase_std={ph_std:.2f} deg, "
+        f"xy_phase_med={diag['xy_phase_med_deg']:.2f} deg "
+        f"(std={diag['xy_phase_std_deg']:.2f} deg)"
+    )
+    if diag["xy_phase_warning"]:
+        print(
+            f"WARN: Large median X-Y phase offset ({diag['xy_phase_med_deg']:.2f} deg) "
+            f"in {os.path.basename(src_tab)}; verify upstream polarisation calibration."
+        )
+
+    tmp_path = f"{dst_caltable}.tmp.{os.getpid()}"
+    remove_ms_safely(tmp_path, ignore_errors=True)
+
+    try:
+        cb = calibrater()
+        cb.open(target_ms, addcorr=False, addmodel=False)
+        try:
+            cb.createcaltable(tmp_path, "Complex", "G Jones", True)
+        finally:
+            cb.close()
+
+        tb_out = table()
+        tb_out.open(tmp_path, nomodify=False)
+        try:
+            tb_out.addrows(n_out)
+            tb_out.putcol("TIME", f_times)
+            tb_out.putcol("FIELD_ID", f_fields)
+            tb_out.putcol("SPECTRAL_WINDOW_ID", f_spws)
+            tb_out.putcol("ANTENNA1", f_ant1)
+            tb_out.putcol("ANTENNA2", f_ant2)
+            tb_out.putcol("INTERVAL", f_intervals)
+            tb_out.putcol("SCAN_NUMBER", f_scans)
+            tb_out.putcol("OBSERVATION_ID", f_obs)
+            tb_out.putcol("CPARAM", f_cparam)
+            tb_out.putcol("PARAMERR", f_paramerr)
+            tb_out.putcol("FLAG", f_flag)
+            tb_out.putcol("SNR", f_snr)
+            tb_out.putcol("WEIGHT", f_weight)
+            tb_out.flush()
+        finally:
+            tb_out.close()
+
+        remove_ms_safely(dst_caltable, ignore_errors=True)
+        os.rename(tmp_path, dst_caltable)
+    except Exception:
+        remove_ms_safely(tmp_path, ignore_errors=True)
+        raise
+
+    return dst_caltable
+
+
 def adapt_single_caltable(
     src_caltable: str,
     dst_caltable: str,
     target_ms: str,
     pos_tol_m: float = 1.0,
     clobber: bool = True,
+    beam: Optional[int] = None,
 ) -> str:
     """
     Adapt a single continuum selfcal table for CRACO without modifying the source.
 
+    Dispatches automatically between ASKAPsoft ``calparameters.selfcal.*.tab``
+    tables and CASA gaincal ``.G*`` tables.
+
     Handles:
       - Dual-pol (XX, YY) -> Stokes I single-pol (pol 0 populated, pol 1 flagged).
       - Antenna ID remapping by canonical name/station + ECEF position check.
-      - Multi-SPW -> 1-SPW multi-channel B Jones consolidation.
+      - Multi-SPW -> 1-SPW multi-channel B Jones consolidation (CASA tables) or
+        broadband 1-SPW G Jones generation (ASKAPsoft tables).
     """
     from casatools import table
 
     if os.path.exists(dst_caltable) and not clobber:
         print(f"Adapted caltable already exists (skipping): {dst_caltable}")
         return dst_caltable
+
+    fmt = detect_caltable_format(src_caltable)
+    if fmt == "askapsoft_selfcal":
+        return adapt_askapsoft_selfcal_table(
+            src_tab=src_caltable,
+            dst_caltable=dst_caltable,
+            target_ms=target_ms,
+            beam=beam,
+            pos_tol_m=pos_tol_m,
+            clobber=clobber,
+        )
 
     os.makedirs(os.path.dirname(os.path.abspath(dst_caltable)), exist_ok=True)
 
@@ -755,14 +1107,20 @@ def adapt_beam_caltables(
 
     os.makedirs(output_cal_dir, exist_ok=True)
     adapted: List[str] = []
-    for src in src_tables:
-        dst = os.path.join(output_cal_dir, os.path.basename(src))
+    for idx, src in enumerate(src_tables, start=1):
+        base = os.path.basename(src.rstrip("/"))
+        if is_askapsoft_selfcal_path(src):
+            out_name = f"{os.path.splitext(base)[0]}.G{idx}"
+        else:
+            out_name = base
+        dst = os.path.join(output_cal_dir, out_name)
         adapt_single_caltable(
             src_caltable=src,
             dst_caltable=dst,
             target_ms=target_ms,
             pos_tol_m=pos_tol_m,
             clobber=clobber,
+            beam=beam,
         )
         adapted.append(dst)
 
@@ -854,8 +1212,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--source-cal-dir",
-        default="continuum_visibilities/caltables",
-        help="Continuum caltable directory (relative to data-root/SBID or absolute)",
+        default="auto",
+        help=(
+            "Continuum caltable directory (relative to data-root/SBID, absolute, or 'auto' "
+            "to prefer CalibrationTables/<field>/calparameters.selfcal.*.tab and fall back "
+            "to continuum_visibilities/caltables)"
+        ),
     )
     parser.add_argument(
         "--output-cal-dir",
@@ -924,7 +1286,9 @@ def main() -> None:
         )
         sys.exit(1)
 
-    source_cal_dir = _resolve_dir(args.data_root, args.sbid, args.source_cal_dir)
+    source_cal_dir = resolve_source_cal_dir(
+        args.data_root, args.sbid, args.source_cal_dir, args.beam
+    )
     output_cal_dir = _resolve_dir(args.data_root, args.sbid, args.output_cal_dir)
 
     adapted_tables = adapt_beam_caltables(

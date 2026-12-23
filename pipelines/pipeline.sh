@@ -472,7 +472,7 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
   calg_tag="calG${last_idx}"
   jid_cont_apply=$( sbatch_submit "applycal_cont_selfcal_native" "${APPLY_CONT_SELFCAL_TIME:-01:30:00}" "${APPLY_CONT_SELFCAL_CPUS:-4}" "${APPLY_CONT_SELFCAL_MEM:-8G}" "${ARRAY_SPEC}" "${RUN_APPLY_CONT_SELFCAL:-${SCRIPT_DIR}/scripts/slurm/run_apply_continuum_selfcal_beams.sh}" "${jid_fl2}" \
                     SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${APPLYCAL_NATIVE_START_PATTERN}" \
-                    SOURCE_CAL_DIR="${CONTINUUM_CALTABLE_DIR:-continuum_visibilities/caltables}" \
+                    SOURCE_CAL_DIR="${CONTINUUM_CALTABLE_DIR:-auto}" \
                     OUTPUT_CAL_DIR="${active_caltable_dir}" \
                     INDEX="${last_idx}" OUTPUT_SUFFIX="${calg_tag}" \
                     APPLYMODE="${CONTINUUM_SELFCAL_APPLYMODE:-calflag}" \
