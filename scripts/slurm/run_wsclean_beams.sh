@@ -172,7 +172,16 @@ do
 
     # Ensure memory usage is bounded so WSClean does not exceed Slurm cgroup limits
     if [[ "${NEW_WSCLEAN_OPTS}" != *"-abs-mem"* && "${NEW_WSCLEAN_OPTS}" != *"-mem"* ]]; then
-        abs_mem="${WSCLEAN_ABS_MEM:-42}"
+        # Default to 80% of the Slurm allocation (SLURM_MEM_PER_NODE is in MB)
+        abs_mem="${WSCLEAN_ABS_MEM:-}"
+        if [[ -z "${abs_mem}" ]]; then
+            if (( ${SLURM_MEM_PER_NODE:-0} > 0 )); then
+                abs_mem=$(( SLURM_MEM_PER_NODE * 8 / 10 / 1024 ))
+                (( abs_mem >= 1 )) || abs_mem=1
+            else
+                abs_mem=42
+            fi
+        fi
         NEW_WSCLEAN_OPTS="-abs-mem ${abs_mem} ${NEW_WSCLEAN_OPTS}"
     fi
     outname="${msname%.ms}.${IMG_TAG}_img"
