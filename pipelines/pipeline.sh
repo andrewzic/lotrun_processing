@@ -572,7 +572,7 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
                          IMG_TAG="cont_selfcal_init" INDEX="0" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${cont_wsclean_init_opts}" IGNORE_QC_FAIL="1" )
     jid_cont_img_init=$(chain "$jid_cont_img_init" "wsclean_cont_selfcal_init")
 
-    jid_cont_fm=$( sbatch_submit "flintmask_cont_selfcal" "${CONT_SELFCAL_FM_TIME:-00:15:00}" "${CONT_SELFCAL_FM_CPUS:-1}" "${CONT_SELFCAL_FM_MEM:-2G}" "${ARRAY_SPEC}" "${RUN_CONT_SELFCAL_FLINTMASK:-${SCRIPT_DIR}/scripts/slurm/run_flintmask_beams.sh}" "${jid_cont_img_init}" \
+    jid_cont_fm=$( sbatch_submit "flintmask_cont_selfcal" "${CONT_SELFCAL_FM_TIME:-00:15:00}" "${CONT_SELFCAL_FM_CPUS:-1}" "${CONT_SELFCAL_FM_MEM:-2G}" "${ARRAY_SPEC}" "${RUN_CONT_SELFCAL_FLINTMASK:-${RUN_EYEPATCH}}" "${jid_cont_img_init}" \
                    SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_combined_img_pattern}" IMG_TAG="cont_selfcal_init" INDEX="0" \
                    FLOOD_FILL_POSITIVE_SEED_CLIP="${CONT_SELFCAL_SEED_CLIP:-1.1}" \
                    FLOOD_FILL_POSITIVE_FLOOD_CLIP="${CONT_SELFCAL_FLOOD_CLIP:-0.7}" \
@@ -671,7 +671,7 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
                          IMG_TAG="cont_selfcal_init" INDEX="0" BIND_SRC="${BIND_SRC}" WSCLEAN_OPTS="${cont_wsclean_init_opts}" IGNORE_QC_FAIL="1" )
     jid_cont_img_init=$(chain "$jid_cont_img_init" "wsclean_cont_selfcal_init")
 
-    jid_cont_fm=$( sbatch_submit "flintmask_cont_selfcal" "${CONT_SELFCAL_FM_TIME:-00:15:00}" "${CONT_SELFCAL_FM_CPUS:-1}" "${CONT_SELFCAL_FM_MEM:-2G}" "${ARRAY_SPEC}" "${RUN_CONT_SELFCAL_FLINTMASK:-${SCRIPT_DIR}/scripts/slurm/run_flintmask_beams.sh}" "${jid_cont_img_init}" \
+    jid_cont_fm=$( sbatch_submit "flintmask_cont_selfcal" "${CONT_SELFCAL_FM_TIME:-00:15:00}" "${CONT_SELFCAL_FM_CPUS:-1}" "${CONT_SELFCAL_FM_MEM:-2G}" "${ARRAY_SPEC}" "${RUN_CONT_SELFCAL_FLINTMASK:-${RUN_EYEPATCH}}" "${jid_cont_img_init}" \
                    SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${cont_img_pattern}" IMG_TAG="cont_selfcal_init" INDEX="0" \
                    FLOOD_FILL_POSITIVE_SEED_CLIP="${CONT_SELFCAL_SEED_CLIP:-1.1}" \
                    FLOOD_FILL_POSITIVE_FLOOD_CLIP="${CONT_SELFCAL_FLOOD_CLIP:-0.7}" \

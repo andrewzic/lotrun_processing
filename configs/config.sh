@@ -410,8 +410,8 @@ CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS="${CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS:-"$
 CONT_SELFCAL_NATIVE_WSCLEAN_MEM="20G"
 CONT_SELFCAL_NATIVE_WSCLEAN_TIME="02:00:00"
 
-# Flint mask wrapper and options for the continuum-selfcal imaging stage
-RUN_CONT_SELFCAL_FLINTMASK="${SCRIPT_DIR}/scripts/slurm/run_flintmask_beams.sh"
+# Eye-patch mask wrapper and options for the continuum-selfcal imaging stage
+RUN_CONT_SELFCAL_FLINTMASK="${RUN_EYEPATCH}"
 CONT_SELFCAL_FM_CPUS="1"
 CONT_SELFCAL_FM_MEM="2G"
 CONT_SELFCAL_FM_TIME="00:15:00"
