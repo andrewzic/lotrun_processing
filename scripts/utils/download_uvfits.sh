@@ -117,6 +117,12 @@ if [ "${ORGANIZE_ONLY}" -eq 0 ]; then
         --resume
     )
 
+    # Download auxiliary files (holography cubes, calibration tables, etc.) by default
+    DOWNLOAD_HOLOGRAPHY="${DOWNLOAD_HOLOGRAPHY:-1}"
+    if [ "${DOWNLOAD_HOLOGRAPHY}" = "1" ] || [ "${DOWNLOAD_HOLOGRAPHY}" = "true" ] || [ "${DOWNLOAD_HOLOGRAPHY}" = "True" ]; then
+        VIS_DOWNLOAD_ARGS+=(--download-holography)
+    fi
+
     if [ -n "${VIS_TYPE:-}" ]; then
         VIS_DOWNLOAD_ARGS+=(--vis-type "${VIS_TYPE}")
     fi
