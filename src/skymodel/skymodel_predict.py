@@ -337,9 +337,10 @@ def evaluate_component_spectra(model: dict, freqs_hz: np.ndarray) -> np.ndarray:
         s0 = model["flux_jy"][s]
         nu0 = model["ref_freq_hz"][s]
         if model["log_si"][s]:
-            # BBS/WSClean/addmodel LogarithmicSI=true uses base-10 log polynomial:
-            # log10(S) = log10(S0) + sum_k c_k * (log10(nu / nu0))^(k+1)
-            log_ratio = np.log10(freqs_hz / nu0)
+            # flint fits S = S0 * x**alpha * exp(beta * ln(x)**2), x = nu / nu0, and
+            # writes alpha, beta unconverted, so evaluate with natural logs:
+            # ln(S) = ln(S0) + sum_k c_k * ln(x)^(k+1)
+            log_ratio = np.log(freqs_hz / nu0)
             exponent = np.zeros(n_chan, dtype=np.float64)
             power = log_ratio
             for k in range(n_terms):
@@ -348,7 +349,7 @@ def evaluate_component_spectra(model: dict, freqs_hz: np.ndarray) -> np.ndarray:
                     exponent += c_k * power
                 if k + 1 < n_terms:
                     power = power * log_ratio
-            spectra[s] = s0 * (10.0 ** exponent)
+            spectra[s] = s0 * np.exp(exponent)
         else:
             delta = freqs_hz / nu0 - 1.0
             val = np.full(n_chan, s0, dtype=np.float64)
@@ -482,17 +483,20 @@ def _ensure_model_column(ms_table, output_column: str) -> None:
     """Create ``output_column`` matching DATA's column description if absent."""
     if output_column in ms_table.colnames():
         return
-    from casacore.tables import makecoldesc
+    from casacore.tables import makecoldesc, maketabdesc
 
-    data_desc = ms_table.getcoldesc("DATA")
-    col_desc = makecoldesc(output_column, data_desc)
-    col_desc["dataManagerGroup"] = output_column
+    # makecoldesc() wraps the description as {"name", "desc"}, so the data
+    # manager settings must go into the description before wrapping it.
+    data_desc = dict(ms_table.getcoldesc("DATA"))
+    data_desc["dataManagerGroup"] = output_column
+    data_desc["dataManagerType"] = "TiledShapeStMan"
+    data_desc["comment"] = "Model visibilities"
     dminfo = {
         "TYPE": "TiledShapeStMan",
         "SPEC": {"DEFAULTTILESHAPE": [4, 32, 128]},
-        "NAME": f"Tiled{output_column}",
+        "NAME": output_column,
     }
-    ms_table.addcols(col_desc, dminfo)
+    ms_table.addcols(maketabdesc(makecoldesc(output_column, data_desc)), dminfo)
 
 
 def predict_bbs_dft(

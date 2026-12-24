@@ -54,8 +54,9 @@ def test_parse_bbs_calibrate_model_and_spectra(tmp_path):
     freqs = np.array([800e6, 1000e6])
     spectra = evaluate_component_spectra(model, freqs)
     assert math.isclose(spectra[0, 0], 1.5, rel_tol=1e-12)
-    lr = math.log10(1.25)
-    expected_s0_1g = 1.5 * (10.0 ** (-0.8 * lr + 0.1 * lr * lr))
+    # flint convention: S = S0 * x**alpha * exp(beta * ln(x)**2)
+    lr = math.log(1.25)
+    expected_s0_1g = 1.5 * math.exp(-0.8 * lr + 0.1 * lr * lr)
     assert math.isclose(spectra[0, 1], expected_s0_1g, rel_tol=1e-12)
     assert math.isclose(spectra[1, 1], 2.0 * (1.25 ** -0.5), rel_tol=1e-12)
 
@@ -151,3 +152,17 @@ def test_load_prefiltered_fits_table_subset_and_ra_wrap(tmp_path, monkeypatch):
     assert set(sub["Gaussian_ID"]) == {"S_WEST", "S_EAST"}
     assert "Unused_Col" not in sub.colnames
     assert len(sub) == 2
+
+
+def test_ensure_model_column_added_when_absent(tmp_path):
+    from casacore.tables import makearrcoldesc, maketabdesc, table
+
+    from skymodel_predict import _ensure_model_column
+
+    desc = maketabdesc(makearrcoldesc("DATA", 0j, ndim=2, valuetype="complex"))
+    with table(str(tmp_path / "t.ms"), desc, nrow=3, ack=False) as t:
+        t.putcol("DATA", np.ones((3, 8, 1), dtype=np.complex64))
+        _ensure_model_column(t, "MODEL_DATA")
+        model = np.full((3, 8, 1), 2 + 1j, dtype=np.complex64)
+        t.putcol("MODEL_DATA", model)
+        assert np.array_equal(t.getcol("MODEL_DATA"), model)
