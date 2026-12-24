@@ -156,6 +156,8 @@ else
     FASTDUCC=${CRYSTALBALL:-fastducc}
 fi
 
+# Compute nodes may use an ASCII locale, which breaks CuPy kernel compilation
+export PYTHONUTF8=1
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
