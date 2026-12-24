@@ -88,6 +88,8 @@ export DOWNLOAD_PARTITION="io"
 export SBATCH_ACCOUNT="OD-241659"
 export SLURM_ACCOUNT="OD-241659"
 export CUPY_CACHE_DIR="${USER_PATH}/.cupy_cache"
+# FastDUCC/Dask spill and cache root (FastDUCC otherwise falls back to an OzSTAR path)
+export GLOBAL_SCRATCH_DIR="${USER_PATH}/scratch/lotrun_processing"
 export LOTRUN_CUDA_MODULE="${LOTRUN_CUDA_MODULE:-cuda/12.4.1}"
 export LOTRUN_CMAKE_MODULE="${LOTRUN_CMAKE_MODULE:-cmake/3.31.0}"
 export LOTRUN_CUDA_HOME="${LOTRUN_CUDA_HOME:-/apps/cuda/12.4.1}"
