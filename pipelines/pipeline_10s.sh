@@ -3,7 +3,7 @@ set -euo pipefail
 # =============================================================================
 # ASKAP 10s native-resolution selfcal + uvsub pipeline
 # =============================================================================
-# This variant operates on the 10s “scienceData.*.beamXX_averaged_cal.*.ms” files
+# This variant operates on the 10s "scienceData.*.beamXX_averaged_cal.*.ms" files
 # and skips: bandpass apply, initial flag-after-import, time-averaging, and
 # concatenation. Instead it pre-processes by unflagging ANY existing flags and
 # then runs aoflagger, before proceeding with the selfcal/imaging/uvsub steps.
@@ -373,17 +373,41 @@ jid_uvs_native=$( sbatch_submit "uvsub_native" "${UVSUB_TIME}" "${SC_CPUS}" "${S
 jid_uvs_native=$(chain "$jid_uvs_native" "uvsub_native")
 
 # D) fastducc on uvsubbed native MS
+fd_device="${FD_DEVICE:-cpu}"
+fd_engine="${FD_ENGINE:-wgridder}"
+fd_time="${FD_TIME}"
+fd_cpus="${FD_CPUS}"
+fd_mem="${FD_MEM}"
+fd_parallel_mode="${FD_PARALLEL_MODE:-dask-slurm}"
 fd_array_spec="${ARRAY_SPEC}"
-if [[ -n "${FD_ARRAY_CONCURRENCY:-}" ]]; then
+_prev_slurm_partition="${SLURM_PARTITION:-}"
+_prev_slurm_gres="${SLURM_GRES:-}"
+if [[ "${fd_device}" == "cuda" ]]; then
+  fd_time="${FD_GPU_TIME:-04:00:00}"
+  fd_cpus="${FD_GPU_CPUS:-4}"
+  fd_mem="${FD_GPU_MEM:-64G}"
+  fd_parallel_mode="serial"
+  [[ "${fd_engine}" == "wgridder" ]] && fd_engine="direct_raster"
+  if [[ -n "${FD_GPU_ARRAY_CONCURRENCY:-}" ]]; then
+    fd_array_spec="${ARRAY_SPEC}%${FD_GPU_ARRAY_CONCURRENCY}"
+  fi
+  if [[ -n "${FD_GPU_PARTITION:-}" ]]; then
+    export SLURM_PARTITION="${FD_GPU_PARTITION}"
+  else
+    unset SLURM_PARTITION
+  fi
+  export SLURM_GRES="${FD_GPU_GRES:?FD_GPU_GRES must be set in CONFIG}"
+elif [[ -n "${FD_ARRAY_CONCURRENCY:-}" ]]; then
   fd_array_spec="${ARRAY_SPEC}%${FD_ARRAY_CONCURRENCY}"
 fi
-jid_fastducc=$( sbatch_submit "fastducc" "${FD_TIME}" "${FD_CPUS}" "${FD_MEM}" "${fd_array_spec}" "${RUN_FASTDUCC}" "$jid_uvs_native" \
+jid_fastducc=$( sbatch_submit "fastducc" "${fd_time}" "${fd_cpus}" "${fd_mem}" "${fd_array_spec}" "${RUN_FASTDUCC}" "$jid_uvs_native" \
   SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${FASTDUCC_INPUT_PATTERN}" BIND_SRC="${BIND_SRC}" INDEX="${last_idx}" EXTENSION="G${last_idx}" \
   FD_ENABLE_LOCAL_STATS="${FD_ENABLE_LOCAL_STATS}" FD_LOCAL_BOX_SIZE="${FD_LOCAL_BOX_SIZE:-128}" \
   FD_ENABLE_VAR_CHUNK="${FD_ENABLE_VAR_CHUNK:-1}" FD_ENABLE_VAR_SCAN="${FD_ENABLE_VAR_SCAN:-1}" FD_ENABLE_VAR_OBS="${FD_ENABLE_VAR_OBS:-1}" \
   FD_WORKER_TIME="${FD_WORKER_TIME:-${FD_TIME:-06:00:00}}" \
   FD_CHUNK_SIZE="${FD_CHUNK_SIZE:-256}" \
-  FD_PARALLEL_MODE="${FD_PARALLEL_MODE:-dask-slurm}" \
+  FD_PARALLEL_MODE="${fd_parallel_mode}" \
+  FD_DEVICE="${fd_device}" FD_ENGINE="${fd_engine}" \
   FD_DASK_WORKERS="${FD_DASK_WORKERS:-0}" \
   FD_SLURM_CORES_PER_WORKER="${FD_SLURM_CORES_PER_WORKER:-1}" \
   FD_SLURM_MEM="${FD_SLURM_MEM:-64GB}" \
@@ -394,6 +418,8 @@ jid_fastducc=$( sbatch_submit "fastducc" "${FD_TIME}" "${FD_CPUS}" "${FD_MEM}" "
   FD_DM="${FD_DM:-}" FD_DM_LIST="${FD_DM_LIST:-}" \
   FD_DM_MIN="${FD_DM_MIN:-}" FD_DM_MAX="${FD_DM_MAX:-}" FD_DM_TOL="${FD_DM_TOL:-}" )
 jid_fastducc=$(chain "$jid_fastducc" "fastducc")
+if [[ -n "${_prev_slurm_partition}" ]]; then export SLURM_PARTITION="${_prev_slurm_partition}"; else unset SLURM_PARTITION; fi
+if [[ -n "${_prev_slurm_gres}" ]]; then export SLURM_GRES="${_prev_slurm_gres}"; else unset SLURM_GRES; fi
 
 # E) Dynamic spectrum extraction: fastducc beam-batched streaming (default) or legacy dstools
 jid_prev="$jid_fastducc"

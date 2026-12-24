@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# ASKAP high-time-res imaging/selfcal/uvsub/transient pipeline — configuration
+# ASKAP high-time-res imaging/selfcal/uvsub/transient pipeline - configuration
 # =============================================================================
 # Usage:
 #   ./pipeline.sh SBID=SBXXXXXX CONFIG=/path/to/config.sh

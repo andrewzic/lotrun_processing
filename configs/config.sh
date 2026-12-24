@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# ASKAP high-time-res imaging/selfcal/uvsub/transient pipeline — configuration
+# ASKAP high-time-res imaging/selfcal/uvsub/transient pipeline - configuration
 # =============================================================================
 # Usage:
 #   ./pipeline.sh SBID=SBXXXXXX CONFIG=/path/to/config.sh
@@ -316,7 +316,7 @@ declare -ag SC_PREFIX=("selfcal1_p" "selfcal2_p" "selfcal3_p" "selfcal4_p" "self
 declare -ag SC_NSPWS=(4 4 4 4 4 4 4)
 
 # -----------------------------------------------------------------------------
-# Initial Sky-Model Self-Calibration (Round 0 — RACS-low 3 astrometric cal)
+# Initial Sky-Model Self-Calibration (Round 0 - RACS-low 3 astrometric cal)
 # -----------------------------------------------------------------------------
 # Runs a phase-only astrometric self-calibration round (G0 -> selfcal_0.ms)
 # against the RACS-low 3 component catalogue before initial_scratch imaging.
@@ -488,7 +488,7 @@ UVSUB_NATIVE_INPUT_PATTERN="20????????????/*beam{beam:02d}*.20????????????.calB0
 WSCLEAN_NATIVE_PATTERN="native_combined/*beam{beam:02d}*.calG6.uvsub.ms"
 WSCLEAN_NATIVE_MEM="20G"
 WSCLEAN_NATIVE_TIME="02:00:00"
-WSCLEAN_NATIVE_OPTS="${WSCLEAN_NATIVE_OPTS:-"-data-column DATA -mgain 0.8 -niter 1 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 90 -auto-mask 10000"}"
+WSCLEAN_NATIVE_OPTS="${WSCLEAN_NATIVE_OPTS:-"-data-column DATA -no-update-model-required -mgain 0.8 -niter 1 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 90 -auto-mask 10000"}"
 
 # =============================================================================
 # 10. FastDUCC Transient search
@@ -552,7 +552,7 @@ FD_NSUBBANDS="${FD_NSUBBANDS:-16}"
 
 # FastDUCC GPU / Direct Half-Plane Rasterisation & C2R Imaging settings
 # Set FD_DEVICE="cuda" to run 1 beam per GPU (serial chunks, no Dask-SLURM workers)
-FD_DEVICE="${FD_DEVICE:-cpu}"                   # 'cpu', 'cuda', or 'auto'
+FD_DEVICE="${FD_DEVICE:-cuda}"                  # 'cuda' (default), 'cpu' (Dask-SLURM workers), or 'auto'
 FD_ENGINE="${FD_ENGINE:-wgridder}"              # 'wgridder' or 'direct_raster' (auto-promoted when FD_DEVICE=cuda)
 FD_PRODUCT_FORMAT="${FD_PRODUCT_FORMAT:-hdf5}"  # 'hdf5' (monolithic per-(method, beam, DM) container) or 'legacy'
 FD_DEFER_SUMMARY_PLOTS="${FD_DEFER_SUMMARY_PLOTS:-1}"                 # 1 = defer per-chunk PDFs during search

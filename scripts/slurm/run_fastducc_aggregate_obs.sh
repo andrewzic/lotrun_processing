@@ -73,7 +73,7 @@ for kind in ${KIND_LIST}; do
     pattern_flags+=( --pattern "${obs_root}/${sub_dir}/${cand_sub}/*_${kind}_super_summary.vot" )
   fi
   echo "[ObsAgg] SBID=${SBID} kind=${kind} sky_tol=${SKY_TOL_ARCSEC} outdir=${outdir} max_n=${MAX_N_CANDIDATES_PER_SOURCE} render_plots=${FD_RENDER_SUMMARY_PLOTS} top_events=${FD_SUMMARY_TOP_EVENTS_PER_SOURCE} pol=${FD_POL:-auto}"
-  # use fastducc_run.py’s CLI entrypoint to dispatch into candidates.aggregate_observation_from_super_summaries
+  # use fastducc_run.py's CLI entrypoint to dispatch into candidates.aggregate_observation_from_super_summaries
   ${FASTDUCC} aggregate_obs --obs-root "${obs_root}" --kind "${kind}" --sky-tol-arcsec "${SKY_TOL_ARCSEC}" --outdir "${outdir}" --max-n-candidates-per-source "${MAX_N_CANDIDATES_PER_SOURCE}" "${pattern_flags[@]}" "${pol_flags[@]}" "${plot_flags[@]}" ${ORGANIZE_EXTRA_FLAGS}
 done
 

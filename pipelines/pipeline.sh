@@ -8,7 +8,7 @@ set -euo pipefail
 # Usage: ./pipeline.sh SBID=SBXXXXXX CONFIG=/path/to/config.sh [VERBOSE=1]
 #   All arguments are optional; environment variables and defaults are used as fallback.
 #   Priority: CLI arg > environment variable > default value
-#   VERBOSE=1  — after each stage, echo the submitted command name and Slurm job ID to stderr
+#   VERBOSE=1  - after each stage, echo the submitted command name and Slurm job ID to stderr
 
 SHOW_HELP=0
 CONFIG_CLI=""
