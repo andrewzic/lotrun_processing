@@ -12,12 +12,12 @@ set -euo pipefail
 
 # -------- User-configurable via --export or edit defaults here --------
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
-OUT_ROOT=${OUT_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
+OUT_ROOT="${OUT_ROOT:-${DATA_ROOT}}"
 OUT_SUBDIR=${OUT_SUBDIR:-concat_beam}
 PATTERN=${PATTERN:-"20??*/*beam{beam:02d}*.20????????????.avg.calB0.ms"}   # relative under data-root/SBID
-PYTHON=${PYTHON:-'apptainer exec --bind ${USER_PATH:-/fred/oz451}:${USER_PATH:-/fred/oz451} ${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_casa.sif python3'}
-SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/${USER}/scripts/lotrun_processing}
+PYTHON="${PYTHON:-apptainer exec --bind ${BIND_SRC:?BIND_SRC must be set}:${BIND_SRC} ${FLINT_CASA_SIF:?FLINT_CASA_SIF must be set} python3}"
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 SCRIPT=${SCRIPT:-${SCRIPT_DIR}/src/casa/concat_ms_beams.py}
 # ---------------------------------------------------------------------
 

@@ -65,25 +65,26 @@ USER="${USER:-$(whoami)}"
 # Software & containers live persistently in /datasets/work/allegro-store/work/data/lotrun
 # and are symlinked into /scratch3/zic006/lotrun/{scripts,containers}.
 # -----------------------------------------------------------------------------
-USER="zic006"
-USER_PATH="/scratch3/${USER}/lotrun"
+export USER="zic006"
+export USER_PATH="/scratch3/${USER}/lotrun"
 PERSISTENT_SOFTWARE_ROOT="/datasets/work/allegro-store/work/data/lotrun"
-DATA_SRC_ROOT="${USER_PATH}/data/craco"
-DATA_ROOT="${USER_PATH}/data"
-OUT_ROOT="${USER_PATH}/data"
-CONT_OUT_ROOT="${USER_PATH}/data"
-NATIVE_OUT_ROOT="${USER_PATH}/data"
+export DATA_SRC_ROOT="${USER_PATH}/data/craco"
+export DATA_ROOT="${USER_PATH}/data"
+export OUT_ROOT="${USER_PATH}/data"
+export CONT_OUT_ROOT="${USER_PATH}/data"
+export NATIVE_OUT_ROOT="${USER_PATH}/data"
 CONT_OUT_SUBDIR="cont_combined"
 CONT_CALTABLE_DIR="caltables"
 NATIVE_OUT_SUBDIR="native_combined"
-BIND_SRC="${USER_PATH}"
+export BIND_SRC="${USER_PATH}"
 export APPTAINER_BINDPATH="${USER_PATH},${PERSISTENT_SOFTWARE_ROOT}"
-CONTAINER_DIR="${USER_PATH}/containers"
-LOG_DIR="${USER_PATH}/logs/lotrun_processing"
-SCRIPT_DIR="${USER_PATH}/scripts/lotrun_processing"
-CRYSTALBALL_ENV="${USER_PATH}/scripts/crystalball_env"
-USE_CONTAINER="False"        # venv for fastducc/python; Flint/CASA/WSClean still use SIFs
-DOWNLOAD_PARTITION="io"
+export CONTAINER_DIR="${USER_PATH}/containers"
+export FLINT_AOFLAGGER_SIF="${CONTAINER_DIR}/flint-containers_aoflagger.sif"
+export LOG_DIR="${USER_PATH}/logs/lotrun_processing"
+export SCRIPT_DIR="${USER_PATH}/scripts/lotrun_processing"
+export CRYSTALBALL_ENV="${USER_PATH}/scripts/crystalball_env"
+export USE_CONTAINER="False"        # venv for fastducc/python; Flint/CASA/WSClean still use SIFs
+export DOWNLOAD_PARTITION="io"
 export SBATCH_ACCOUNT="OD-241659"
 export SLURM_ACCOUNT="OD-241659"
 export CUPY_CACHE_DIR="${USER_PATH}/.cupy_cache"
@@ -91,13 +92,13 @@ export LOTRUN_CUDA_MODULE="${LOTRUN_CUDA_MODULE:-cuda/12.4.1}"
 export LOTRUN_CMAKE_MODULE="${LOTRUN_CMAKE_MODULE:-cmake/3.31.0}"
 export LOTRUN_CUDA_HOME="${LOTRUN_CUDA_HOME:-/apps/cuda/12.4.1}"
 export LOTRUN_PYTHON_MODULE="${LOTRUN_PYTHON_MODULE:-}"
-DS_PROJECT="OD-241659"
-DS_SLURM_ACCOUNT="OD-241659"
-DS_SLURM_PARTITION="h2"
-CB_DASK_SLURM_ACCOUNT="OD-241659"
-CB_DASK_SLURM_PARTITION="h2"
-FD_GPU_PARTITION="h24gpu"
-FD_GPU_GRES="gpu:1"
+export DS_PROJECT="OD-241659"
+export DS_SLURM_ACCOUNT="OD-241659"
+export DS_SLURM_PARTITION=""
+export CB_DASK_SLURM_ACCOUNT="OD-241659"
+export CB_DASK_SLURM_PARTITION=""
+export FD_GPU_PARTITION=""
+export FD_GPU_GRES="gpu:1"
 
 # -------------------- Dry-run controls --------------------
 # When DRY_RUN=1, no sbatch calls are made; commands are printed and fake JIDs returned.
@@ -106,11 +107,15 @@ DRY_FAKE_START="${DRY_FAKE_START:-490000}"
 DRY_PRINT_CMDS="${DRY_PRINT_CMDS:-1}"
 
 # -------------------- Containers -----------------------
-USE_CONTAINER="${USE_CONTAINER:-False}" # Set to "True" to run via the casacore SIF container, or "False" to run via local venv
-FLINT_WSCLEAN_SIF="${CONTAINER_DIR}/flint-containers_wsclean.sif"
-FLINT_CASA_SIF="${CONTAINER_DIR}/flint-containers_casa.sif"
-FLINT_CALIBRATE_SIF="${CONTAINER_DIR}/flint-containers_calibrate.sif"
-CRYSTALBALL_SIF="${CONTAINER_DIR}/casacore.sif"
+: "${CONTAINER_DIR:?CONTAINER_DIR must be set in active profile}"
+export USE_CONTAINER="${USE_CONTAINER:-False}" # Set to "True" to run via the casacore SIF container, or "False" to run via local venv
+export FLINT_WSCLEAN_SIF="${CONTAINER_DIR}/flint-containers_wsclean.sif"
+export FLINT_CASA_SIF="${CONTAINER_DIR}/flint-containers_casa.sif"
+export CASA_SIF="${FLINT_CASA_SIF}"
+export FLINT_CALIBRATE_SIF="${CONTAINER_DIR}/flint-containers_calibrate.sif"
+export FLINT_AOFLAGGER_SIF="${CONTAINER_DIR}/flint-containers_aoflagger.sif"
+export CRYSTALBALL_SIF="${CONTAINER_DIR}/casacore.sif"
+export EYEPATCH_SIF="${CRYSTALBALL_SIF}"
 
 # -------------------- General Parameters ----------------
 CLOBBER="True" #clobber uvfits before importing | set to "True" or 1 to enable
@@ -123,7 +128,7 @@ DOWNLOAD_WORKERS="16"
 FORCE_DOWNLOAD="0"
 FORCE_SYMLINK="0"
 NO_DOWNLOAD="0"
-DOWNLOAD_PARTITION="${DOWNLOAD_PARTITION:-datamover}"
+: "${DOWNLOAD_PARTITION:?DOWNLOAD_PARTITION must be set in active profile}"
 DOWNLOAD_CPUS="16"
 DOWNLOAD_MEM="3800M"
 DOWNLOAD_TIME="04:00:00"
@@ -461,7 +466,7 @@ CB_DASK_SLURM_WORKER_CPUS="1"      # CPUs per worker job
 CB_DASK_SLURM_WORKER_MEM="16G"      # memory per worker job
 CB_DASK_SLURM_WORKER_TIME="03:00:00" # walltime per worker job
 CB_DASK_SLURM_ACCOUNT="${CB_DASK_SLURM_ACCOUNT:-OD-241659}" # SLURM account
-CB_DASK_SLURM_PARTITION="${CB_DASK_SLURM_PARTITION:-h2}"     # SLURM partition
+CB_DASK_SLURM_PARTITION="${CB_DASK_SLURM_PARTITION:-}"       # SLURM partition (empty = cluster auto-route)
 CB_DASK_SLURM_TMP="5GB"             # local SSD per worker for spill
 
 # Local directory for Dask worker scratch space (spill to disk)
@@ -559,8 +564,8 @@ FD_RASTER_UV_THRESHOLD="${FD_RASTER_UV_THRESHOLD:-0.0}"
 FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-1}"         # 1 = DUCC w-gridding enabled (default); 0 = 2D gridding (no w-term)
 
 # GPU Slurm resource settings (used when FD_DEVICE="cuda")
-FD_GPU_PARTITION="${FD_GPU_PARTITION:-milan-c,milan-gpu}"
-FD_GPU_GRES="${FD_GPU_GRES:-gpu:a100:1}"
+FD_GPU_PARTITION="${FD_GPU_PARTITION:-}"
+: "${FD_GPU_GRES:?FD_GPU_GRES must be set in active profile}"
 FD_GPU_CPUS="${FD_GPU_CPUS:-4}"
 FD_GPU_MEM="${FD_GPU_MEM:-32G}"
 FD_GPU_TIME="${FD_GPU_TIME:-04:00:00}"
@@ -585,7 +590,7 @@ DS_DASK_MAX_WORKERS="48"
 DS_SLURM_CORES="2"
 DS_SLURM_MEM="6GB"
 DS_SLURM_WALLTIME="00:30:00"
-DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-h2}"
+DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-}"
 DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-OD-241659}"
 DS_MAX_BATCH_CANDS="10"
 DS_CHUNK_ROWS="100000"

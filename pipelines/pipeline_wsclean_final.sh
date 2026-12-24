@@ -36,12 +36,12 @@ SBID="${SBID:-${DEFAULT_SBID}}"
 
 # ----------- USER DEFAULTS (ideally edit config.sh to change these) -----------
 USER="${USER:-$(whoami)}"
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-OUT_ROOT="${OUT_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-BIND_SRC="${BIND_SRC:-${USER_PATH:-/fred/oz451}}"
-CONTAINER_DIR="${CONTAINER_DIR:-${USER_PATH:-/fred/oz451}/${USER}/containers}"
-LOG_DIR="${LOG_DIR:-${USER_PATH:-/fred/oz451}/${USER}/lotrun_processing/logs}"
-SCRIPT_DIR="${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/$USER/scripts/lotrun_processing}"
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
+OUT_ROOT="${OUT_ROOT:-${DATA_ROOT}}"
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
+: "${CONTAINER_DIR:?CONTAINER_DIR must be set via config.sh}"
+: "${LOG_DIR:?LOG_DIR must be set via config.sh}"
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 
 if [[ "${NO_SYMLINK:-0}" == "0" ]]; then
   echo "doing symlink"

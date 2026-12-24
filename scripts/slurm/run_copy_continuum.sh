@@ -11,7 +11,7 @@ set -euo pipefail
 # Path to the list of MS files (one per line)
 
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 CONT_IMAGES_SUBDIR=${CONT_IMAGES_SUBDIR:-continuum_images}
 CONT_SRC_SUBDIR=${CONT_SRC_SUBDIR:-}
 

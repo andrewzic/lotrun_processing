@@ -56,25 +56,25 @@ SBID="${SBID:-SB82418}"
 # Software & containers live persistently in /datasets/work/allegro-store/work/data/lotrun
 # and are symlinked into /scratch3/zic006/lotrun/{scripts,containers}.
 # -----------------------------------------------------------------------------
-USER="zic006"
-USER_PATH="/scratch3/${USER}/lotrun"
+export USER="zic006"
+export USER_PATH="/scratch3/${USER}/lotrun"
 PERSISTENT_SOFTWARE_ROOT="/datasets/work/allegro-store/work/data/lotrun"
-DATA_SRC_ROOT="${USER_PATH}/data/craco"
-DATA_ROOT="${USER_PATH}/data"
-OUT_ROOT="${USER_PATH}/data"
-CONT_OUT_ROOT="${USER_PATH}/data"
-NATIVE_OUT_ROOT="${USER_PATH}/data"
+export DATA_SRC_ROOT="${USER_PATH}/data/craco"
+export DATA_ROOT="${USER_PATH}/data"
+export OUT_ROOT="${USER_PATH}/data"
+export CONT_OUT_ROOT="${USER_PATH}/data"
+export NATIVE_OUT_ROOT="${USER_PATH}/data"
 CONT_OUT_SUBDIR="cont_combined"
 CONT_CALTABLE_DIR="caltables"
 NATIVE_OUT_SUBDIR="native_combined"
-BIND_SRC="${USER_PATH}"
+export BIND_SRC="${USER_PATH}"
 export APPTAINER_BINDPATH="${USER_PATH},${PERSISTENT_SOFTWARE_ROOT}"
-CONTAINER_DIR="${USER_PATH}/containers"
-LOG_DIR="${USER_PATH}/logs/lotrun_processing"
-SCRIPT_DIR="${USER_PATH}/scripts/lotrun_processing"
-CRYSTALBALL_ENV="${USER_PATH}/scripts/crystalball_env"
-USE_CONTAINER="False"        # venv for fastducc/python; Flint/CASA/WSClean still use SIFs
-DOWNLOAD_PARTITION="io"
+export CONTAINER_DIR="${USER_PATH}/containers"
+export LOG_DIR="${USER_PATH}/logs/lotrun_processing"
+export SCRIPT_DIR="${USER_PATH}/scripts/lotrun_processing"
+export CRYSTALBALL_ENV="${USER_PATH}/scripts/crystalball_env"
+export USE_CONTAINER="False"        # venv for fastducc/python; Flint/CASA/WSClean still use SIFs
+export DOWNLOAD_PARTITION="io"
 export SBATCH_ACCOUNT="OD-241659"
 export SLURM_ACCOUNT="OD-241659"
 export CUPY_CACHE_DIR="${USER_PATH}/.cupy_cache"
@@ -82,13 +82,13 @@ export LOTRUN_CUDA_MODULE="${LOTRUN_CUDA_MODULE:-cuda/12.4.1}"
 export LOTRUN_CMAKE_MODULE="${LOTRUN_CMAKE_MODULE:-cmake/3.31.0}"
 export LOTRUN_CUDA_HOME="${LOTRUN_CUDA_HOME:-/apps/cuda/12.4.1}"
 export LOTRUN_PYTHON_MODULE="${LOTRUN_PYTHON_MODULE:-}"
-DS_PROJECT="OD-241659"
-DS_SLURM_ACCOUNT="OD-241659"
-DS_SLURM_PARTITION="h2"
-CB_DASK_SLURM_ACCOUNT="OD-241659"
-CB_DASK_SLURM_PARTITION="h2"
-FD_GPU_PARTITION="h24gpu"
-FD_GPU_GRES="gpu:1"
+export DS_PROJECT="OD-241659"
+export DS_SLURM_ACCOUNT="OD-241659"
+export DS_SLURM_PARTITION=""
+export CB_DASK_SLURM_ACCOUNT="OD-241659"
+export CB_DASK_SLURM_PARTITION=""
+export FD_GPU_PARTITION=""
+export FD_GPU_GRES="gpu:1"
 
 # -------------------- Dry-run controls --------------------
 DRY_RUN="${DRY_RUN:-0}"
@@ -96,11 +96,15 @@ DRY_FAKE_START="${DRY_FAKE_START:-490000}"
 DRY_PRINT_CMDS="${DRY_PRINT_CMDS:-1}"
 
 # -------------------- Containers -----------------------
-USE_CONTAINER="${USE_CONTAINER:-False}" # Set to "True" to run via the casacore SIF container, or "False" to run via local venv
-FLINT_WSCLEAN_SIF="${CONTAINER_DIR}/flint-containers_wsclean.sif"
-FLINT_CASA_SIF="${CONTAINER_DIR}/flint-containers_casa.sif"
-FLINT_CALIBRATE_SIF="${CONTAINER_DIR}/flint-containers_calibrate.sif"
-CRYSTALBALL_SIF="${CONTAINER_DIR}/casacore.sif"
+: "${CONTAINER_DIR:?CONTAINER_DIR must be set in active profile}"
+export USE_CONTAINER="${USE_CONTAINER:-False}" # Set to "True" to run via the casacore SIF container, or "False" to run via local venv
+export FLINT_WSCLEAN_SIF="${CONTAINER_DIR}/flint-containers_wsclean.sif"
+export FLINT_CASA_SIF="${CONTAINER_DIR}/flint-containers_casa.sif"
+export CASA_SIF="${FLINT_CASA_SIF}"
+export FLINT_CALIBRATE_SIF="${CONTAINER_DIR}/flint-containers_calibrate.sif"
+export FLINT_AOFLAGGER_SIF="${CONTAINER_DIR}/flint-containers_aoflagger.sif"
+export CRYSTALBALL_SIF="${CONTAINER_DIR}/casacore.sif"
+export EYEPATCH_SIF="${CRYSTALBALL_SIF}"
 
 # -------------------- General Parameters ----------------
 ARRAY_SPEC="0-35"
@@ -110,7 +114,7 @@ NATIVE10S_PATTERN="continuum_visibilities/*beam{beam:02d}_averaged_cal.leakage.m
 # -------------------- download and symlink --------------
 CASDA_USERNAME="${CASDA_USERNAME:-andrew.zic@csiro.au}"
 DOWNLOAD_WORKERS="12"
-DOWNLOAD_PARTITION="${DOWNLOAD_PARTITION:-datamover}"
+: "${DOWNLOAD_PARTITION:?DOWNLOAD_PARTITION must be set in active profile}"
 VIS_DL_OPTIONS=""
 DL_SCRIPT="${SCRIPT_DIR}/scripts/utils/download_uvfits.sh"
 
@@ -374,7 +378,7 @@ CB_DASK_SLURM_WORKER_CPUS="1"      # CPUs per worker job
 CB_DASK_SLURM_WORKER_MEM="16G"      # memory per worker job
 CB_DASK_SLURM_WORKER_TIME="03:00:00" # walltime per worker job
 CB_DASK_SLURM_ACCOUNT="${CB_DASK_SLURM_ACCOUNT:-OD-241659}" # SLURM account
-CB_DASK_SLURM_PARTITION="${CB_DASK_SLURM_PARTITION:-h2}"     # SLURM partition
+CB_DASK_SLURM_PARTITION="${CB_DASK_SLURM_PARTITION:-}"       # SLURM partition (empty = cluster auto-route)
 CB_DASK_SLURM_TMP="5GB"             # local SSD per worker for spill
 
 # Local directory for Dask worker scratch space (spill to disk)
@@ -460,7 +464,7 @@ DS_DASK_MAX_WORKERS="48"
 DS_SLURM_CORES="2"
 DS_SLURM_MEM="6GB"
 DS_SLURM_WALLTIME="00:30:00"
-DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-h2}"
+DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-}"
 DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-OD-241659}"
 DS_MAX_BATCH_CANDS="10"
 DS_CHUNK_ROWS="100000"

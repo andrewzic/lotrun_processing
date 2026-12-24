@@ -17,12 +17,12 @@ set -euo pipefail
 # Path to the list of MS files (one per line)
 
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 PATTERN=${PATTERN:-"20??*/*beam*.20????????????.calB0.ms"}   # relative under data-root/SBID
-SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/${USER}/scripts/lotrun_processing}
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 SCRIPT=${SCRIPT:-${SCRIPT_DIR}/src/casa/average_ms_beams.py}
-CASA_SIF=${CASA_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_casa.sif}
-BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
+CASA_SIF="${CASA_SIF:-${FLINT_CASA_SIF:?FLINT_CASA_SIF or CASA_SIF must be set via config.sh}}"
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
 PYTHON=${PYTHON:-apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${CASA_SIF} python3}
 
 # Column to use in average ("DATA" default)

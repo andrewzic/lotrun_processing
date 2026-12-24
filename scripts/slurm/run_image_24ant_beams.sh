@@ -13,11 +13,11 @@ module load apptainer
 
 # -------------------- User-configurable via --export --------------------
 SBID=${SBID:-SB82418}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 INDEX=${INDEX:-6}
-FLINT_WSCLEAN_SIF=${FLINT_WSCLEAN_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_wsclean.sif}
-FLINT_CASA_SIF=${FLINT_CASA_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_casa.sif}
-BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
+: "${FLINT_WSCLEAN_SIF:?FLINT_WSCLEAN_SIF must be set via config.sh}"
+FLINT_CASA_SIF="${FLINT_CASA_SIF:-${CASA_SIF:?FLINT_CASA_SIF must be set via config.sh}}"
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
 WSCLEAN_CHANNELS_OUT=${WSCLEAN_CHANNELS_OUT:-4}
 # -----------------------------------------------------------------------
 

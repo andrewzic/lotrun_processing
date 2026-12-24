@@ -11,13 +11,13 @@ set -euo pipefail
 
 # ---------------------- User-configurable via --export ----------------------
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 PATTERN=${PATTERN:-"cont_combined/*beam{beam:02d}.avg.calB0.ms"}
-BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
-SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/${USER}/scripts/lotrun_processing}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH:-/fred/oz451}/${USER}/scripts/crystalball_nt}
-FLINT_CASA_SIF=${FLINT_CASA_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_casa.sif}
-FLINT_CALIBRATE_SIF=${FLINT_CALIBRATE_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_calibrate.sif}
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
+FLINT_CASA_SIF="${FLINT_CASA_SIF:-${CASA_SIF:?FLINT_CASA_SIF must be set via config.sh}}"
+: "${FLINT_CALIBRATE_SIF:?FLINT_CALIBRATE_SIF must be set via config.sh}"
 SKYMODEL_SCRIPT=${SKYMODEL_SCRIPT:-${SCRIPT_DIR}/src/skymodel/skymodel_predict.py}
 SELFCAL_SCRIPT=${SELFCAL_SCRIPT:-${SCRIPT_DIR}/src/casa/selfcal_ms_beams.py}
 
@@ -76,7 +76,7 @@ SKYMODEL_SC_UVRANGE=${SKYMODEL_SC_UVRANGE:-">200m"}
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export NUMBA_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
-module load python-scientific/3.11.5-foss-2023b 2>/dev/null || true
+if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true; fi
 module load apptainer
 
 unset PYTHONPATH

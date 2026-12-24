@@ -52,14 +52,8 @@ if [[ -z "${SBID_CLI:-}" ]]; then
 fi
 
 
-# ----------- USER DEFAULTS (ideally edit config.sh to change these) -----------
+# ----------- Required variables must be set in CONFIG (no OzSTAR fallbacks) -----------
 USER="${USER:-$(whoami)}"
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-OUT_ROOT="${OUT_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-BIND_SRC="${BIND_SRC:-${USER_PATH:-/fred/oz451}}"
-CONTAINER_DIR="${CONTAINER_DIR:-${USER_PATH:-/fred/oz451}/${USER}/containers}"
-LOG_DIR="${LOG_DIR:-${USER_PATH:-/fred/oz451}/${USER}/lotrun_processing/logs}"
-SCRIPT_DIR="${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/$USER/scripts/lotrun_processing}"
 
 CONFIG_LOADED=0
 if [[ -f "${CONFIG}" ]]; then
@@ -120,13 +114,21 @@ fi
 # =============================================================================
 # Data Preparation: symlink from DATA_SRC_ROOT, falling back to CASDA download
 # =============================================================================
-DATA_SRC_ROOT="${DATA_SRC_ROOT:-${USER_PATH:-/fred/oz451}/data/craco}"
+if [[ "${SHOW_HELP}" == "0" ]]; then
+  : "${DATA_ROOT:?DATA_ROOT must be set in CONFIG}"
+  : "${OUT_ROOT:?OUT_ROOT must be set in CONFIG}"
+  : "${BIND_SRC:?BIND_SRC must be set in CONFIG}"
+  : "${CONTAINER_DIR:?CONTAINER_DIR must be set in CONFIG}"
+  : "${LOG_DIR:?LOG_DIR must be set in CONFIG}"
+  : "${SCRIPT_DIR:?SCRIPT_DIR must be set in CONFIG}"
+  : "${DATA_SRC_ROOT:?DATA_SRC_ROOT must be set in CONFIG}"
+  : "${DOWNLOAD_PARTITION:?DOWNLOAD_PARTITION must be set in CONFIG}"
+fi
 DL_SCRIPT="${DL_SCRIPT:-${SCRIPT_DIR}/scripts/utils/download_uvfits.sh}"
 RUN_DOWNLOAD="${RUN_DOWNLOAD:-${SCRIPT_DIR}/scripts/slurm/run_download.sh}"
 SYMLINK_SCRIPT="${SYMLINK_SCRIPT:-${SCRIPT_DIR}/scripts/utils/symlink_uvfits.sh}"
 CASDA_USERNAME="${CASDA_USERNAME:-andrew.zic@csiro.au}"
 DOWNLOAD_WORKERS="${DOWNLOAD_WORKERS:-12}"
-DOWNLOAD_PARTITION="${DOWNLOAD_PARTITION:-datamover}"
 DOWNLOAD_CPUS="${DOWNLOAD_CPUS:-16}"
 DOWNLOAD_MEM="${DOWNLOAD_MEM:-0}"
 DOWNLOAD_TIME="${DOWNLOAD_TIME:-04:00:00}"
@@ -988,8 +990,12 @@ if [[ "${fd_device}" == "cuda" ]]; then
   if [[ -n "${FD_GPU_ARRAY_CONCURRENCY:-}" ]]; then
     fd_array_spec="${ARRAY_SPEC}%${FD_GPU_ARRAY_CONCURRENCY}"
   fi
-  export SLURM_PARTITION="${FD_GPU_PARTITION:-milan-c,milan-gpu}"
-  export SLURM_GRES="${FD_GPU_GRES:-gpu:a100:1}"
+  if [[ -n "${FD_GPU_PARTITION:-}" ]]; then
+    export SLURM_PARTITION="${FD_GPU_PARTITION}"
+  else
+    unset SLURM_PARTITION
+  fi
+  export SLURM_GRES="${FD_GPU_GRES:?FD_GPU_GRES must be set in CONFIG}"
 else
   if [[ -n "${FD_ARRAY_CONCURRENCY:-}" ]]; then
     fd_array_spec="${ARRAY_SPEC}%${FD_ARRAY_CONCURRENCY}"
@@ -1084,7 +1090,7 @@ if (( _run_extract_ds == 1 )); then
                   DS_DASK_MIN_WORKERS="${DS_DASK_MIN_WORKERS:-1}" DS_DASK_MAX_WORKERS="${DS_DASK_MAX_WORKERS:-${DS_N_WORKERS:-48}}" \
                   DS_SLURM_CORES="${DS_SLURM_CORES:-2}" DS_SLURM_MEM="${DS_SLURM_MEM:-6GB}" \
                   DS_SLURM_WALLTIME="${DS_SLURM_WALLTIME:-00:30:00}" \
-                  DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-${DS_QUEUE:-milan}}" DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-${DS_PROJECT:-oz451}}" \
+                  DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-${DS_QUEUE:-}}" DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-${DS_PROJECT:?DS_SLURM_ACCOUNT must be set in CONFIG}}" \
                   DS_MAX_BATCH_CANDS="${DS_MAX_BATCH_CANDS:-10}" DS_CHUNK_ROWS="${DS_CHUNK_ROWS:-100000}" \
                   DS_POL="${DS_POL:-I}" DS_DATACOLUMN="${DS_DATACOLUMN:-DATA}" \
                   DS_MIN_SNR="${DS_MIN_SNR:-8.0}" DS_MIN_UV_DISTANCE_M="${DS_MIN_UV_DISTANCE_M:-${DS_MINUVDIST:-0.0}}" \

@@ -13,13 +13,13 @@ set -euo pipefail
 
 # ---------------------- User-configurable via --export ----------------------
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 PATTERN=${PATTERN:-"*beam{beam:02d}*.avg.calB0.ms"}    # relative under data-root/SBID
 SOURCE_LIST_PATTERN=${SOURCE_LIST_PATTERN:-"*beam{beam:02d}*.avg.calB0.ms"}
-BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
 USE_CONTAINER=${USE_CONTAINER:-False}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH:-/fred/oz451}/${USER}/scripts/crystalball_nt/}
-CRYSTALBALL_SIF=${CRYSTALBALL_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/casacore.sif}
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
+CRYSTALBALL_SIF="${CRYSTALBALL_SIF:-${CONTAINER_DIR:+${CONTAINER_DIR}/casacore.sif}}"
 CB_SUBDIR="${CB_SUBDIR}"
 CB_SRCLIST_SUBDIR=${CB_SRCLIST_SUBDIR:-"cont_combined"}
 IMG_TAG=${IMG_TAG:-"initial"}
@@ -82,7 +82,7 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
     CRYSTALBALL=${CRYSTALBALL:-apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${CRYSTALBALL_SIF} crystalball}
 else
     # venv mode
-    module load python-scientific/3.11.5-foss-2023b
+    if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true; fi
     unset PYTHONPATH
     source "${CRYSTALBALL_ENV}/bin/activate"
     CRYSTALBALL=${CRYSTALBALL:-${CRYSTALBALL_ENV}/bin/crystalball}
@@ -153,7 +153,7 @@ if [[ "${CB_DISTRIBUTED}" == "1" ]]; then
         if [[ -n "${JOBFS:-}" && -d "${JOBFS}" ]]; then
             CB_DASK_LOCAL_DIR="${JOBFS}/dask-worker-space"
         else
-            CB_DASK_LOCAL_DIR=${CB_DASK_LOCAL_DIR:-"${SCRIPT_DIR:-/fred/oz451/azic/scripts/lotrun_processing}/dask-worker-space"}
+            CB_DASK_LOCAL_DIR="${CB_DASK_LOCAL_DIR:-${SCRIPT_DIR:?SCRIPT_DIR must be set}/dask-worker-space}"
         fi
         mkdir -p "${CB_DASK_LOCAL_DIR}"
 

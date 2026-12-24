@@ -51,14 +51,8 @@ else
   SBID="${SBID_CLI}"
 fi
 
-# ----------- USER DEFAULTS (ideally edit config_10s.sh to change these) -----------
+# ----------- Required variables must be set in CONFIG (no OzSTAR fallbacks) -----------
 USER="${USER:-$(whoami)}"
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-OUT_ROOT="${OUT_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-BIND_SRC="${BIND_SRC:-${USER_PATH:-/fred/oz451}}"
-CONTAINER_DIR="${CONTAINER_DIR:-${USER_PATH:-/fred/oz451}/${USER}/containers}"
-LOG_DIR="${LOG_DIR:-${USER_PATH:-/fred/oz451}/${USER}/lotrun_processing/logs}"
-SCRIPT_DIR="${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/$USER/scripts/lotrun_processing}"
 
 # -------------------- Config loader --------------------
 CONFIG_LOADED=0

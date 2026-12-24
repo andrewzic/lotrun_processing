@@ -2,7 +2,7 @@
 #SBATCH --job-name=download_uvfits
 #SBATCH --output=logs/download_%x_%j.out
 #SBATCH --error=logs/download_%x_%j.err
-#SBATCH --partition=datamover
+# #SBATCH --partition=io  # set via DOWNLOAD_PARTITION in config.sh
 #SBATCH --time=04:00:00
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=0

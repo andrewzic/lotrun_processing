@@ -12,12 +12,12 @@ set -euo pipefail
 
 # ---------------------- User-configurable via --export ----------------------
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 PATTERN=${PATTERN:-"*beam{beam:02d}*.avg.calB0.ms"}    # relative under data-root/SBID
-#BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
 USE_CONTAINER=${USE_CONTAINER:-False}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH:-/fred/oz451}/${USER}/scripts/crystalball_nt/}
-CRYSTALBALL_SIF=${CRYSTALBALL_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/casacore.sif}
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
+CRYSTALBALL_SIF="${CRYSTALBALL_SIF:-${CONTAINER_DIR:+${CONTAINER_DIR}/casacore.sif}}"
 IMG_TAG=${IMG_TAG:-"initial"}
 INDEX=${INDEX:-0}
 SELFCAL=${SELFCAL:-1}
@@ -38,7 +38,7 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
     FLINT_MASKING=${CRYSTALBALL:-apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${CRYSTALBALL_SIF} flint_masking}
 else
     # venv mode
-    module load python-scientific/3.11.5-foss-2023b
+    if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true; fi
     unset PYTHONPATH
     source "${CRYSTALBALL_ENV}/bin/activate"
     FLINT_MASKING=${CRYSTALBALL:-${CRYSTALBALL_ENV}/bin/flint_masking}

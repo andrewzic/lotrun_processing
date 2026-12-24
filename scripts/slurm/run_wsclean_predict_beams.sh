@@ -5,7 +5,7 @@
 #SBATCH --time=08:00:00
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
-#SBATCH --tmp=20GB
+# #SBATCH --tmp=20GB  # disabled for Virga/Petrichor (default partition has no --tmp GRES)
 #SBATCH --array=0-36
 # Optional: #SBATCH --partition=standard
 
@@ -13,11 +13,11 @@ set -euo pipefail
 
 # ---------------------- User-configurable via --export ----------------------
 SBID=${SBID:-SB82418}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 PATTERN=${PATTERN:-"*beam{beam:02d}*.avg.calB0.ms"}
 MODEL_MS_PATTERN=${MODEL_MS_PATTERN:-${SOURCE_LIST_PATTERN:-"*beam{beam:02d}*.avg.calB0.ms"}}
-BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
-FLINT_WSCLEAN_SIF=${FLINT_WSCLEAN_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_wsclean.sif}
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
+: "${FLINT_WSCLEAN_SIF:?FLINT_WSCLEAN_SIF must be set via config.sh}"
 CB_SUBDIR="${CB_SUBDIR}"
 MODEL_MS_SUBDIR=${MODEL_MS_SUBDIR:-${CB_SRCLIST_SUBDIR:-"cont_combined"}}
 IMG_TAG=${IMG_TAG:-"initial"}

@@ -10,12 +10,12 @@ set -euo pipefail
 
 # Env overrides
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 CHUNK_GLOB=${CHUNK_GLOB:-202?*}
 
 USE_CONTAINER=${USE_CONTAINER:-False}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH:-/fred/oz451}/${USER}/scripts/crystalball_nt/}
-CRYSTALBALL_SIF=${CRYSTALBALL_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/casacore.sif}
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
+CRYSTALBALL_SIF="${CRYSTALBALL_SIF:-${CONTAINER_DIR:+${CONTAINER_DIR}/casacore.sif}}"
 
 root="${DATA_ROOT}/${SBID}"
 
@@ -49,7 +49,7 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
     FASTDUCC=${CRYSTALBALL:-apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${CRYSTALBALL_SIF} fastducc}
 else
     # venv mode
-    module load python-scientific/3.11.5-foss-2023b
+    if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true; fi
     unset PYTHONPATH
     source "${CRYSTALBALL_ENV}/bin/activate"
     FASTDUCC=${CRYSTALBALL:-fastducc}

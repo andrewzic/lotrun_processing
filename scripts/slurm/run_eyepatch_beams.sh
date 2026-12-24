@@ -12,13 +12,13 @@ set -euo pipefail
 
 # ---------------------- User-configurable via --export ----------------------
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 PATTERN=${PATTERN:-"*beam{beam:02d}*.avg.calB0.ms"}    # relative under data-root/SBID
 USE_CONTAINER=${USE_CONTAINER:-False}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH:-/fred/oz451}/${USER}/scripts/crystalball_nt/}
-CRYSTALBALL_SIF=${CRYSTALBALL_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/casacore.sif}
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
+CRYSTALBALL_SIF="${CRYSTALBALL_SIF:-${CONTAINER_DIR:+${CONTAINER_DIR}/casacore.sif}}"
 EYEPATCH_SIF=${EYEPATCH_SIF:-${CRYSTALBALL_SIF}}
-BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
 IMG_TAG=${IMG_TAG:-"initial"}
 INDEX=${INDEX:-0}
 USE_SELFCAL_0=${USE_SELFCAL_0:-0}
@@ -57,7 +57,7 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${EYEPATCH_SIF}" ]]; then
     EYEPATCH=${EYEPATCH_BIN:-apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${EYEPATCH_SIF} eye-patch}
 else
     # venv mode
-    module load python-scientific/3.11.5-foss-2023b 2>/dev/null || true
+    if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true; fi
     unset PYTHONPATH
     if [[ -f "${CRYSTALBALL_ENV}/bin/activate" ]]; then
         source "${CRYSTALBALL_ENV}/bin/activate"

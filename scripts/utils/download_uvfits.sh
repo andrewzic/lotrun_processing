@@ -2,7 +2,7 @@
 #SBATCH --job-name=download_uvfits
 #SBATCH --output=logs/download_%x_%j.out
 #SBATCH --error=logs/download_%x_%j.err
-#SBATCH --partition=datamover
+# #SBATCH --partition=io  # set via DOWNLOAD_PARTITION in config.sh
 #SBATCH --time=04:00:00
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=0
@@ -80,8 +80,6 @@ if [ "${ORGANIZE_ONLY}" -eq 0 ]; then
         # find system or module python3 and add venv site-packages to PYTHONPATH
         for cand in \
             "$(command -v python3 2>/dev/null || true)" \
-            /apps/modules/software/Python/3.11*/bin/python3 \
-            /apps/modules/software/Python/3.10*/bin/python3 \
             /usr/bin/python3; do
             [ -x "${cand}" ] || continue
             if "${cand}" -c "import vis_downloader" 2>/dev/null; then
@@ -135,6 +133,7 @@ echo "Organizing files for ${SBID} in ${DEST_DIR}..."
 # 1. Organize CRACO uvfits files into per-scan directories
 for f in "${DEST_DIR}"/cracoData.*.uvfits; do
     [ -e "$f" ] || continue
+    [ -L "$f" ] && { rm -f "$f"; continue; }
     bf=$( basename "$f" )
     # Filename format: cracoData.<field>.<SBID>.<beam>.<scanid>.uvfits
     name="${bf%.uvfits}"
@@ -148,6 +147,7 @@ done
 # Also move scan-specific CRACO metadata files (e.g. *.craco_metadata.xml) if present
 for f in "${DEST_DIR}"/cracoData.*.craco_metadata.xml; do
     [ -e "$f" ] || continue
+    [ -L "$f" ] && { rm -f "$f"; continue; }
     bf=$( basename "$f" )
     name="${bf%.craco_metadata.xml}"
     scanid="${name##*.}"
@@ -161,6 +161,7 @@ done
 CONT_DIR="${DEST_DIR}/continuum_visibilities"
 for f in "${DEST_DIR}"/scienceData.*; do
     [ -e "$f" ] || continue
+    [ -L "$f" ] && { rm -f "$f"; continue; }
     mkdir -p "${CONT_DIR}"
     bf=$( basename "$f" )
     echo "Organizing ${bf} -> continuum_visibilities/"

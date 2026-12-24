@@ -15,7 +15,7 @@ module load apptainer
 
 # -------- User-configurable via --export --------
 SBID=${SBID:-SB82418}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 PATTERN=${PATTERN:-"20????????????/*beam{beam:02d}*.20????????????.calB0.ms"}
 SOURCE_CAL_DIR=${SOURCE_CAL_DIR:-"auto"}
 OUTPUT_CAL_DIR=${OUTPUT_CAL_DIR:-"caltables_from_continuum"}
@@ -25,11 +25,11 @@ APPLYMODE=${APPLYMODE:-"calflag"}
 TIME_INTERP=${TIME_INTERP:-"linear"}
 FREQ_INTERP=${FREQ_INTERP:-"nearest"}
 INTERP=${INTERP:-"${TIME_INTERP},${FREQ_INTERP}"}
-SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/${USER}/scripts/lotrun_processing}
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 SCRIPT=${SCRIPT:-${SCRIPT_DIR}/src/casa/adapt_continuum_caltables.py}
 DELETE_PREVIOUS=${DELETE_PREVIOUS:-""}
-FLINT_CASA_SIF=${FLINT_CASA_SIF:-${CASA_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_casa.sif}}
-BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
+FLINT_CASA_SIF="${FLINT_CASA_SIF:-${CASA_SIF:?FLINT_CASA_SIF must be set via config.sh}}"
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
 # ------------------------------------------------
 
 mkdir -p logs

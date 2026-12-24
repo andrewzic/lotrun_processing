@@ -11,12 +11,13 @@ set -euo pipefail
 # -------------------- User-tunable env (with defaults) --------------------
 # environment variables
 USE_CONTAINER=${USE_CONTAINER:-False}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH:-/fred/oz451}/${USER}/scripts/crystalball_nt/}
-CRYSTALBALL_SIF=${CRYSTALBALL_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/casacore.sif}
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
+CRYSTALBALL_SIF="${CRYSTALBALL_SIF:-${CONTAINER_DIR:+${CONTAINER_DIR}/casacore.sif}}"
 
 # Observation selection
 export SBID="${SBID:-SB77974}"
-export DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
+export DATA_ROOT
 export KIND="${KIND:-boxcar}"                 # 'boxcar' or 'variance'
 export DS_MIN_SNR="${DS_MIN_SNR:-8.0}"                 # e.g. 7.0 (blank to disable)
 export DS_SOURCE_ID="${DS_SOURCE_ID:-}"             # restrict to one source_id (blank to disable)
@@ -69,14 +70,14 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
     PYTHON=${CRYSTALBALL:-apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${CRYSTALBALL_SIF} python}
 else
     # venv mode
-    module load python-scientific/3.11.5-foss-2023b
+    if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true; fi
     unset PYTHONPATH
     source "${CRYSTALBALL_ENV}/bin/activate"
     export PYTHONUNBUFFERED=1
     PYTHON=${CRYSTALBALL:-python}
 fi
 
-SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/${USER}/scripts/lotrun_processing}
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 SCRIPT=${SCRIPT:-${SCRIPT_DIR}/src/dstools/extract_ds_orchestrator.py}
 
 # -------------------- Build orchestrator command --------------------
@@ -143,7 +144,7 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
   cmd+=( --job-prologue "" )
   cmd+=( --python "apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${CRYSTALBALL_SIF} python" )
 else
-  cmd+=( --job-prologue "module load python-scientific/3.11.5-foss-2023b ; unset PYTHONPATH; export PYTHONUNBUFFERED=1; source ${CRYSTALBALL_ENV}/bin/activate" )
+  cmd+=( --job-prologue "unset PYTHONPATH; export PYTHONUNBUFFERED=1; source ${CRYSTALBALL_ENV}/bin/activate" )
 fi
 
 # -------------------- Run --------------------

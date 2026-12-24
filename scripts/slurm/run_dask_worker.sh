@@ -21,15 +21,15 @@ CB_DASK_SLURM_WORKER_CPUS="${CB_DASK_SLURM_WORKER_CPUS:-1}"
 CB_DASK_SLURM_WORKER_MEM="${CB_DASK_SLURM_WORKER_MEM:-4G}"
 
 USE_CONTAINER=${USE_CONTAINER:-False}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH:-/fred/oz451}/${USER}/scripts/crystalball_nt/}
-CRYSTALBALL_SIF=${CRYSTALBALL_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/casacore.sif}
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
+CRYSTALBALL_SIF="${CRYSTALBALL_SIF:-${CONTAINER_DIR:+${CONTAINER_DIR}/casacore.sif}}"
 
 # ---------------------- Activate environment ----------------------
 if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF:-}" ]]; then
     echo "[dask-worker] Container mode (SIF=${CRYSTALBALL_SIF})"
     DASK_WORKER_CMD="apptainer exec --bind ${BIND_SRC}:${BIND_SRC} ${CRYSTALBALL_SIF} dask-worker"
 else
-    module load python-scientific/3.11.5-foss-2023b
+    if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then module load "${LOTRUN_PYTHON_MODULE}" 2>/dev/null || true; fi
     unset PYTHONPATH
     source "${CRYSTALBALL_ENV}/bin/activate"
     DASK_WORKER_CMD="dask-worker"

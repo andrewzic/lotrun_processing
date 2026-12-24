@@ -38,12 +38,12 @@ SBID="${SBID:-${DEFAULT_SBID}}"
 
 # ----------- USER DEFAULTS (ideally edit config.sh to change these) -----------
 USER="${USER:-$(whoami)}"
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-OUT_ROOT="${OUT_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}"
-BIND_SRC="${BIND_SRC:-${USER_PATH:-/fred/oz451}}"
-CONTAINER_DIR="${CONTAINER_DIR:-${USER_PATH:-/fred/oz451}/${USER}/containers}"
-LOG_DIR="${LOG_DIR:-${USER_PATH:-/fred/oz451}/${USER}/lotrun_processing/logs}"
-SCRIPT_DIR="${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/$USER/scripts/lotrun_processing}"
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
+OUT_ROOT="${OUT_ROOT:-${DATA_ROOT}}"
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
+: "${CONTAINER_DIR:?CONTAINER_DIR must be set via config.sh}"
+: "${LOG_DIR:?LOG_DIR must be set via config.sh}"
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 
 CONFIG="${CONFIG:-config.sh}"
 if [[ -f "${CONFIG}" ]]; then
@@ -72,13 +72,13 @@ fi
 # =============================================================================
 # Data Preparation: symlink from DATA_SRC_ROOT, falling back to CASDA download
 # =============================================================================
-DATA_SRC_ROOT="${DATA_SRC_ROOT:-${USER_PATH:-/fred/oz451}/data/craco}"
+: "${DATA_SRC_ROOT:?DATA_SRC_ROOT must be set via config.sh}"
 DL_SCRIPT="${DL_SCRIPT:-${SCRIPT_DIR}/scripts/utils/download_uvfits.sh}"
 RUN_DOWNLOAD="${RUN_DOWNLOAD:-${SCRIPT_DIR}/scripts/slurm/run_download.sh}"
 SYMLINK_SCRIPT="${SYMLINK_SCRIPT:-${SCRIPT_DIR}/scripts/utils/symlink_uvfits.sh}"
 CASDA_USERNAME="${CASDA_USERNAME:-andrew.zic@csiro.au}"
 DOWNLOAD_WORKERS="${DOWNLOAD_WORKERS:-12}"
-DOWNLOAD_PARTITION="${DOWNLOAD_PARTITION:-datamover}"
+: "${DOWNLOAD_PARTITION:?DOWNLOAD_PARTITION must be set via config.sh}"
 DOWNLOAD_CPUS="${DOWNLOAD_CPUS:-16}"
 DOWNLOAD_MEM="${DOWNLOAD_MEM:-0}"
 DOWNLOAD_TIME="${DOWNLOAD_TIME:-04:00:00}"

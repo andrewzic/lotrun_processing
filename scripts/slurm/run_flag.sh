@@ -16,11 +16,13 @@ set -euo pipefail
 # Path to the list of MS files (one per line)
 
 SBID=${SBID:-SB77974}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH:-/fred/oz451}/${USER}/data}
+USER_PATH=${USER_PATH:-/scratch3/${USER:-zic006}/lotrun}
+DATA_ROOT=${DATA_ROOT:-${USER_PATH}/data}
 PATTERN=${PATTERN:-"20??*/*beam*.20????????????*.ms"}   # relative under data-root/SBID
-SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH:-/fred/oz451}/${USER}/scripts/lotrun_processing}
-FLINT_AOFLAGGER_SIF=${FLINT_AOFLAGGER_SIF:-${USER_PATH:-/fred/oz451}/${USER}/containers/flint-containers_aoflagger.sif}
-BIND_SRC=${BIND_SRC:-${USER_PATH:-/fred/oz451}}
+SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH}/scripts/lotrun_processing}
+CONTAINER_DIR=${CONTAINER_DIR:-${USER_PATH}/containers}
+FLINT_AOFLAGGER_SIF=${FLINT_AOFLAGGER_SIF:-${CONTAINER_DIR}/flint-containers_aoflagger.sif}
+BIND_SRC=${BIND_SRC:-${USER_PATH}}
 
 # Path to flag.sh
 #FLAG_SCRIPT=${FLAG_SCRIPT:-${SCRIPT_DIR}/flag.sh}
