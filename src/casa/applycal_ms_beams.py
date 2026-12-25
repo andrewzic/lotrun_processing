@@ -21,6 +21,7 @@ def parse_args():
     parser.add_argument("--pattern", default="*beam{beam:02d}*.avg.ms", help="Relative glob under data-root/SBID (format string with {beam:02d})")
     parser.add_argument("--cal-dir", required=True, help="Directory containing calibration tables under data-root/SBID (expects *beamXX*.B0)")
     parser.add_argument("--beam", type=int, help="Single beam index to process (0..36)")
+    parser.add_argument("--ms", default=None, help="Single MS path to process directly (BIGARRAY_SPEC mode; infers beam index from filename)")
     parser.add_argument("--beams", default="all", help='Comma-separated list (e.g., "0,5,12") or "all" for 0..36')
     parser.add_argument("--extension", default="B0", help='Gain table extension (e.g. "B0", "G5" etc.) to specify which calibrationt table to apply for beams. Use a wildcard like "G*" to automatically select the highest numbered Gaintable extension available for each beam (e.g. if G1, G2, G3 are present, it will apply G3). Default is "B0" which applies the initial calibration table without selfcal solutions.')
     parser.add_argument("--dry-run", action="store_true", help="List planned operations without running applycal")
@@ -33,7 +34,14 @@ def parse_args():
 def main():
     args = parse_args()
 
-    if args.beam is not None:
+    if args.ms:
+        m = re.search(r"beam(\d+)", os.path.basename(args.ms))
+        if not m:
+            print(f"ERROR: Could not infer beam index from MS filename: {args.ms}", file=sys.stderr)
+            sys.exit(1)
+        beam = int(m.group(1))
+        beams = [beam]
+    elif args.beam is not None:
         beams = [args.beam]
     else:
         beams = list(range(0, 36)) if args.beams == "all" else [int(x) for x in args.beams.split(",")]
@@ -54,7 +62,13 @@ def main():
 
     exit_code = 0
     for beam in beams:
-        ms_list = find_ms_files(args.data_root, args.sbid, args.pattern, beam)
+        if args.ms:
+            if not os.path.exists(args.ms):
+                print(f"WARN: MS not found: '{args.ms}'")
+                continue
+            ms_list = [args.ms]
+        else:
+            ms_list = find_ms_files(args.data_root, args.sbid, args.pattern, beam)
         if not ms_list:
             print(f"WARN: No MS found under '{args.data_root}/{args.sbid}' for beam {beam:02d} with pattern '{args.pattern}'")
             continue

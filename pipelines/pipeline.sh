@@ -927,9 +927,9 @@ else
   fi
 fi
 
-# Applycal loop on native-res: apply all calG<i>
-applycal_pattern="${APPLYCAL_NATIVE_START_PATTERN}"
-jid_applycal=$( sbatch_submit "applycal_native" "${APPLYCAL_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_APPLYCAL}" "${jid_uvsub_concat}" \
+# Applycal loop on native-res: apply all calG<i> (1 task per scan x beam via BIGARRAY_SPEC)
+applycal_pattern="${APPLYCAL_NATIVE_START_PATTERN//\{beam:02d\}/*}"
+jid_applycal=$( sbatch_submit "applycal_native" "${APPLYCAL_TIME}" "${SC_CPUS}" "${SC_MEM}" "${BIGARRAY_SPEC}" "${RUN_APPLYCAL}" "${jid_uvsub_concat}" \
                  SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${applycal_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" BIND_SRC="${BIND_SRC}" \
                  SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLYCAL_SCRIPT}" CAL_DIR="${active_caltable_dir}" EXTENSION="G*" DELETE_PREVIOUS="" LAST_INDEX="${last_idx}" )
 jid_applycal=$(chain "$jid_applycal" "applycal_native")
@@ -946,9 +946,10 @@ jid_predict_native=$( sbatch_submit "predict_native" "${CB_TIME}" "${CB_CPUS}" "
                  SCRIPT_DIR="${SCRIPT_DIR}" CHANNELS_OUT="${WSCLEAN_CHANNELS_OUT}" )
 jid_predict_native=$(chain "$jid_predict_native" "predict_native")
 
-# UVSUB on native res (G${last_idx} calibrated)
-jid_uvs_native=$( sbatch_submit "uvsub_native" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_UVSUB}" "${jid_predict_native}" \
-                  SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${UVSUB_NATIVE_INPUT_PATTERN}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
+# UVSUB on native res (G${last_idx} calibrated, 1 task per scan x beam via BIGARRAY_SPEC)
+uvsub_native_pattern="${UVSUB_NATIVE_INPUT_PATTERN//\{beam:02d\}/*}"
+jid_uvs_native=$( sbatch_submit "uvsub_native" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${BIGARRAY_SPEC}" "${RUN_UVSUB}" "${jid_predict_native}" \
+                  SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${uvsub_native_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
                   BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="${last_idx}" EXTENSION="G${last_idx}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
 jid_uvs_native=$(chain "$jid_uvs_native" "uvsub_native")
 

@@ -35,4 +35,23 @@ echo "SBID=$SBID DATA_ROOT=$DATA_ROOT CAL_DIR=$CAL_DIR BEAM=$SLURM_ARRAY_TASK_ID
 echo "Container: ${CASA_SIF}; Bind: ${BIND_SRC}"
 
 # Execute inside the CASA container
-$PYTHON "$SCRIPT" --sbid "$SBID" --data-root "$DATA_ROOT" --pattern "$PATTERN" --cal-dir "$CAL_DIR" --extension "${EXTENSION}" --beam "$SLURM_ARRAY_TASK_ID" ${DELETE_PREVIOUS:+--delete-previous}
+# If PATTERN has no {beam:02d}, run in BIGARRAY_SPEC mode (1 task = 1 MS).
+if [[ "${PATTERN}" != *"{beam:02d}"* ]]; then
+    search_glob="${DATA_ROOT}/${SBID}/${PATTERN}"
+    shopt -s nullglob
+    msnames=( ${search_glob} )
+    shopt -u nullglob
+    if (( ${#msnames[@]} == 0 )); then
+        echo "WARN: No MS found for SBID=${SBID} using pattern '${search_glob}'"
+        exit 0
+    fi
+    if (( SLURM_ARRAY_TASK_ID >= ${#msnames[@]} )); then
+        echo "WARN: Array index ${SLURM_ARRAY_TASK_ID} >= ${#msnames[@]} matching MS files; nothing to do."
+        exit 0
+    fi
+    MSFILE="${msnames[${SLURM_ARRAY_TASK_ID}]}"
+    echo "BIGARRAY mode: task ${SLURM_ARRAY_TASK_ID}/${#msnames[@]} -> ${MSFILE}"
+    $PYTHON "$SCRIPT" --sbid "$SBID" --data-root "$DATA_ROOT" --ms "$MSFILE" --cal-dir "$CAL_DIR" --extension "${EXTENSION}" ${DELETE_PREVIOUS:+--delete-previous}
+else
+    $PYTHON "$SCRIPT" --sbid "$SBID" --data-root "$DATA_ROOT" --pattern "$PATTERN" --cal-dir "$CAL_DIR" --extension "${EXTENSION}" --beam "$SLURM_ARRAY_TASK_ID" ${DELETE_PREVIOUS:+--delete-previous}
+fi

@@ -339,17 +339,31 @@ def run_applycal(
         interp_mode = "nearest,linear"
     else:
         interp_mode = "linear,nearest"
-    from casatasks import applycal, split
-    print(f"applying caltables {caltables} to ms {msname} (applymode={applymode}, interp={interp_mode})")
-    applycal(
-        vis=msname,
-        gaintable=caltables,
-        gainfield=[""] * len(caltables),
-        interp=[interp_mode] * len(caltables),
-        applymode=applymode,
-        calwt=False,
-    )
-    
+    from casatasks import applycal, split, cvel
+    from casatools import table
+
+    def _table_nspw(tb_path: str, col: str = "SPECTRAL_WINDOW_ID") -> int:
+        tb = table()
+        tb.open(tb_path)
+        try:
+            vals = tb.getcol(col)
+            return len(set(int(v) for v in vals)) if len(vals) > 0 else 1
+        finally:
+            tb.close()
+
+    def _ms_nspw(ms_path: str) -> int:
+        tb = table()
+        tb.open(os.path.join(ms_path, "SPECTRAL_WINDOW"))
+        try:
+            return int(tb.nrows())
+        finally:
+            tb.close()
+
+    cal_nspws = [_table_nspw(ct) for ct in caltables]
+    max_cal_nspw = max(cal_nspws) if cal_nspws else 1
+    vis_nspw = _ms_nspw(msname)
+
+    # Check output path early so we fail fast on bad naming
     output_extension = f".cal{extension}.ms"
     if "cal" in msname:
         outputvis = re.sub(r'\.cal(?:B0|G\d+)\.ms', output_extension, msname)
@@ -358,9 +372,82 @@ def run_applycal(
     if outputvis == msname:
         raise ValueError(f"Output measurement set name {outputvis} matches input {msname} ya nong.")
 
-    remove_ms_safely(outputvis)
-    print(f"splitting corrected data from ms {msname} to {outputvis}")
-    split(vis=msname, outputvis=outputvis, datacolumn="corrected")    
+    if max_cal_nspw > 1 and vis_nspw == 1:
+        # Multi-SPW caltables (e.g. selfcal G1..G7 solved with SC_NSPWS=4) on a 1-SPW MS:
+        # split MS -> max_cal_nspw SPWs, apply with proper spwmap for any 1-SPW tables (e.g. G0),
+        # then combine back to 1 SPW and restore FEED/SOURCE tables.
+        print(
+            f"[{datetime.now().isoformat()}] Detected multi-SPW caltables (nspws={cal_nspws}) "
+            f"for 1-SPW MS {msname}; splitting to {max_cal_nspw} SPWs before applycal"
+        )
+        ms_multispw = split_to_nspws(msname, max_cal_nspw)
+        spwmap = []
+        for n in cal_nspws:
+            if n == 1:
+                spwmap.append([0] * max_cal_nspw)
+            elif n == max_cal_nspw:
+                spwmap.append([])
+            else:
+                raise ValueError(
+                    f"Incompatible SPW count {n} in caltable list {caltables} (expected 1 or {max_cal_nspw})."
+                )
+        print(
+            f"[{datetime.now().isoformat()}] applycal (multi-spw): vis={ms_multispw}, "
+            f"gaintables={caltables}, spwmap={spwmap}, applymode={applymode}, interp={interp_mode}"
+        )
+        applycal(
+            vis=ms_multispw,
+            gaintable=caltables,
+            spwmap=spwmap,
+            gainfield=[""] * len(caltables),
+            interp=[interp_mode] * len(caltables),
+            applymode=applymode,
+            calwt=False,
+        )
+
+        ms_corrected_1spw = ms_multispw.replace(f".{max_cal_nspw}spw.ms", ".1spw.ms")
+        remove_ms_safely(ms_corrected_1spw)
+        print(f"[{datetime.now().isoformat()}] Combining multi-SPW MS back to 1 SPW: {ms_corrected_1spw}")
+        cvel(
+            vis=ms_multispw,
+            outputvis=ms_corrected_1spw,
+            mode="channel_b",
+            nchan=-1,
+            start=0,
+            width=1,
+        )
+
+        print(f"[{datetime.now().isoformat()}] Overwriting FEED and SOURCE tables from {msname} to {ms_corrected_1spw} to prevent corruption")
+        for ms_table in ("FEED", "SOURCE"):
+            src_table = os.path.join(msname, ms_table)
+            dest_table = os.path.join(ms_corrected_1spw, ms_table)
+            if os.path.exists(src_table):
+                if os.path.isdir(dest_table):
+                    shutil.rmtree(dest_table)
+                tb_orig = table()
+                tb_orig.open(src_table)
+                tb_orig.copy(newtablename=dest_table)
+                tb_orig.close()
+
+        remove_ms_safely(outputvis)
+        print(f"splitting corrected 1-SPW data from ms {ms_corrected_1spw} to {outputvis}")
+        split(vis=ms_corrected_1spw, outputvis=outputvis, datacolumn="corrected")
+        remove_ms_safely(ms_multispw, ignore_errors=True)
+        remove_ms_safely(ms_corrected_1spw, ignore_errors=True)
+    else:
+        print(f"applying caltables {caltables} to ms {msname} (applymode={applymode}, interp={interp_mode})")
+        applycal(
+            vis=msname,
+            gaintable=caltables,
+            gainfield=[""] * len(caltables),
+            interp=[interp_mode] * len(caltables),
+            applymode=applymode,
+            calwt=False,
+        )
+        remove_ms_safely(outputvis)
+        print(f"splitting corrected data from ms {msname} to {outputvis}")
+        split(vis=msname, outputvis=outputvis, datacolumn="corrected")
+
     success = validate_and_clean_ms(msname, outputvis, delete_previous=delete_previous)
 
     print(f"Completed applycal+split: {outputvis}")

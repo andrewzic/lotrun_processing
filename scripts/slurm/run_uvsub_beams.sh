@@ -29,54 +29,69 @@ SELFCAL=${SELFCAL:-1}
 module load apptainer
 
 
-# Format beam index and glob pattern
-beam="${SLURM_ARRAY_TASK_ID}"
-printf -v beam2 "%02d" "${beam}"
+# Format pattern and discover MS files
 root="${DATA_ROOT}/${SBID}"
-glob="${PATTERN//\{beam:02d\}/$beam2}"
-if (( SELFCAL == 1 ))
-then
-    if (( INDEX > 0 )); then
-	glob2="${glob/calB0/selfcal_${INDEX}}"
-    glob2="${glob2/_averaged_cal.leakage/.selfcal_${INDEX}}" #catch all for continuum
+if [[ "${PATTERN}" != *"{beam:02d}"* ]]; then
+    # BIGARRAY_SPEC mode (1 task = 1 MS across all beams/scans)
+    glob="${PATTERN}"
+    if (( SELFCAL == 1 )); then
+        if (( INDEX > 0 )); then
+            glob2="${glob/calB0/selfcal_${INDEX}}"
+            glob2="${glob2/_averaged_cal.leakage/.selfcal_${INDEX}}"
+        else
+            glob2="${glob}"
+        fi
     else
-	glob2="${glob}"
+        if (( INDEX > 0 )); then
+            glob2="${glob/calB0/calG${INDEX}}"
+            glob2="${glob2/_averaged_cal.leakage/.selfcal_${INDEX}}"
+        else
+            glob2="${glob}"
+        fi
     fi
+    search_glob="${root}/${glob2}"
+    shopt -s nullglob
+    all_ms=( ${search_glob} )
+    shopt -u nullglob
+    if (( ${#all_ms[@]} == 0 )); then
+        echo "WARN: No MS found for SBID=$SBID using '${search_glob}'"
+        exit 0
+    fi
+    if (( SLURM_ARRAY_TASK_ID >= ${#all_ms[@]} )); then
+        echo "WARN: Array index ${SLURM_ARRAY_TASK_ID} >= ${#all_ms[@]} matching MS files; nothing to do."
+        exit 0
+    fi
+    msnames=( "${all_ms[${SLURM_ARRAY_TASK_ID}]}" )
+    echo "BIGARRAY mode: task ${SLURM_ARRAY_TASK_ID}/${#all_ms[@]} -> ${msnames[0]}"
 else
-    if (( INDEX > 0 )); then
-	glob2="${glob/calB0/calG${INDEX}}"
-	glob2="${glob2/_averaged_cal.leakage/.selfcal_${INDEX}}" #catch all for continuum
+    # Beam-array mode (1 task = 1 beam, loops over matching MS files for that beam)
+    beam="${SLURM_ARRAY_TASK_ID}"
+    printf -v beam2 "%02d" "${beam}"
+    glob="${PATTERN//\{beam:02d\}/$beam2}"
+    if (( SELFCAL == 1 )); then
+        if (( INDEX > 0 )); then
+            glob2="${glob/calB0/selfcal_${INDEX}}"
+            glob2="${glob2/_averaged_cal.leakage/.selfcal_${INDEX}}" #catch all for continuum
+        else
+            glob2="${glob}"
+        fi
     else
-	glob2="${glob}"
+        if (( INDEX > 0 )); then
+            glob2="${glob/calB0/calG${INDEX}}"
+            glob2="${glob2/_averaged_cal.leakage/.selfcal_${INDEX}}" #catch all for continuum
+        else
+            glob2="${glob}"
+        fi
+    fi
+    search_glob="${root}/${glob2}"
+    shopt -s nullglob
+    msnames=( ${search_glob} )
+    shopt -u nullglob
+    if [[ ${#msnames[@]} -eq 0 ]]; then
+        echo "WARN: No MS found for SBID=$SBID beam=${beam2} using '${search_glob}'"
+        exit 0
     fi
 fi
-search_glob="${root}/${glob2}"
-
-# Discover MS files for this beam
-shopt -s nullglob
-msnames=( ${search_glob} )
-shopt -u nullglob
-
-# beam="${SLURM_ARRAY_TASK_ID}"
-# printf -v beam2 "%02d" "${beam}"
-# root="${DATA_ROOT}/${SBID}"
-# glob="${PATTERN//\{beam:02d\}/$beam2}"
-# search_glob="${root}/${glob}"
-
-# shopt -s nullglob
-# msnames=( ${search_glob} )
-# shopt -u nullglob
-
-if [[ ${#msnames[@]} -eq 0 ]]; then
-  echo "WARN: No MS found for SBID=$SBID beam=${beam2} using '${search_glob}'"
-  exit 0
-fi
-
-for ms in "${msnames[@]}";
-do
-    echo "hi"
-done
-
 
 for ms in "${msnames[@]}"
 do
