@@ -32,7 +32,7 @@ sbid_num="${SBID_INPUT#SB}"
 SBID="SB${sbid_num}"
 
 USER=$( whoami )
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/scratch3/zic006/lotrun}/data}"
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 DEST_DIR="${DATA_ROOT}/${SBID}"
 
 mkdir -p "${DEST_DIR}"
@@ -54,7 +54,7 @@ if [ "${ORGANIZE_ONLY}" -eq 0 ]; then
     fi
 
     # Ensure vis_download is available in PATH or use virtual environment / modules
-    VENV_PATH="${VENV_PATH:-${CRYSTALBALL_ENV:-${USER_PATH:-/scratch3/zic006/lotrun}/scripts/crystalball_env}}"
+    VENV_PATH="${VENV_PATH:-${CRYSTALBALL_ENV:-}}"
     
     # Attempt module loading if running in an environment with Lmod/Modules
     if command -v module &>/dev/null || type module &>/dev/null; then

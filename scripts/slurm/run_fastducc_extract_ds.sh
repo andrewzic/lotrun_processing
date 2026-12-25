@@ -9,8 +9,7 @@
 set -euo pipefail
 
 # -------------------- Environment --------------------
-USER_PATH="${USER_PATH:-/scratch3/zic006/lotrun}"
-CRYSTALBALL_ENV="${CRYSTALBALL_ENV:-${USER_PATH}/scripts/crystalball_env}"
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then
@@ -23,7 +22,7 @@ export PYTHONUNBUFFERED=1
 
 # -------------------- Observation & Catalogue Selection --------------------
 SBID="${SBID:-SB77974}"
-DATA_ROOT="${DATA_ROOT:-${USER_PATH}/data}"
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
 KIND="${KIND:-boxcar}"
 DS_CATALOGUE="${DS_CATALOGUE:-}"
 DS_MS_DIR="${DS_MS_DIR:-}"
@@ -50,8 +49,8 @@ DS_DASK_MIN_WORKERS="${DS_DASK_MIN_WORKERS:-1}"
 DS_DASK_MAX_WORKERS="${DS_DASK_MAX_WORKERS:-${DS_N_WORKERS:-48}}"
 DS_DASK_LOCAL_WORKERS="${DS_DASK_LOCAL_WORKERS:-4}"
 DS_DASK_LOCAL_MEM="${DS_DASK_LOCAL_MEM:-6GB}"
-DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-${DS_QUEUE:-h2}}"
-DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-${DS_PROJECT:-OD-241659}}"
+DS_SLURM_PARTITION="${DS_SLURM_PARTITION:-${DS_QUEUE:-}}"
+DS_SLURM_ACCOUNT="${DS_SLURM_ACCOUNT:-${DS_PROJECT:?DS_SLURM_ACCOUNT must be set via config.sh}}"
 DS_SLURM_CORES="${DS_SLURM_CORES:-${DS_CPUS:-2}}"
 DS_SLURM_MEM="${DS_SLURM_MEM:-${DS_MEM:-6GB}}"
 DS_SLURM_WALLTIME="${DS_SLURM_WALLTIME:-${DS_WALLTIME:-00:30:00}}"

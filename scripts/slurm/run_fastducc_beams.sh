@@ -140,12 +140,15 @@ if [[ "${USE_CONTAINER}" == "True" && -n "${CRYSTALBALL_SIF}" ]]; then
 else
     # venv mode
     if [[ "${FD_DEVICE}" == "cuda" || "${FD_DEVICE}" == "auto" ]]; then
-      _cuda_mod="${LOTRUN_CUDA_MODULE:-cuda/12.4.1}"
-      _cmake_mod="${LOTRUN_CMAKE_MODULE:-cmake/3.27.6}"
-      module load "${_cuda_mod}" "${_cmake_mod}" 2>/dev/null || true
-      export CUDA_HOME="${CUDA_HOME:-${LOTRUN_CUDA_HOME:-/apps/cuda/12.4.1}}"
-      export CUDA_PATH="${CUDA_PATH:-${CUDA_HOME}}"
-      export CUPY_CACHE_DIR="${CUPY_CACHE_DIR:-${USER_PATH:-/scratch3/zic006/lotrun}/.cupy_cache}"
+      if [[ -n "${LOTRUN_CUDA_MODULE:-}" || -n "${LOTRUN_CMAKE_MODULE:-}" ]]; then
+        module load ${LOTRUN_CUDA_MODULE:-} ${LOTRUN_CMAKE_MODULE:-} 2>/dev/null || true
+      fi
+      if [[ -n "${CUDA_HOME:-${LOTRUN_CUDA_HOME:-}}" ]]; then
+        export CUDA_HOME="${CUDA_HOME:-${LOTRUN_CUDA_HOME}}"
+        export CUDA_PATH="${CUDA_PATH:-${CUDA_HOME}}"
+      fi
+      : "${CUPY_CACHE_DIR:?CUPY_CACHE_DIR must be set via config.sh}"
+      export CUPY_CACHE_DIR
       mkdir -p "${CUPY_CACHE_DIR}"
       nvidia-smi || true
     elif [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then

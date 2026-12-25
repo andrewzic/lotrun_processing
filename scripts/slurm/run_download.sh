@@ -13,10 +13,10 @@ set -euo pipefail
 SBID="${SBID:-}"
 CASDA_USERNAME="${CASDA_USERNAME:-}"
 DOWNLOAD_WORKERS="${DOWNLOAD_WORKERS:-16}"
-DATA_ROOT="${DATA_ROOT:-${USER_PATH:-/scratch3/zic006/lotrun}/data}"
-SCRIPT_DIR="${SCRIPT_DIR:-${USER_PATH:-/scratch3/zic006/lotrun}/scripts/lotrun_processing}"
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 DL_SCRIPT="${DL_SCRIPT:-${SCRIPT_DIR}/scripts/utils/download_uvfits.sh}"
-CRYSTALBALL_ENV="${CRYSTALBALL_ENV:-${USER_PATH:-/scratch3/zic006/lotrun}/scripts/crystalball_env}"
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
 VENV_PATH="${VENV_PATH:-${CRYSTALBALL_ENV}}"
 
 mkdir -p logs

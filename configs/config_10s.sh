@@ -18,79 +18,123 @@
 # =============================================================================
 # 1. Global Context & Resources
 # =============================================================================
-USER="$(whoami)"
+export USER="${USER:-$(whoami)}"
 SBID="${SBID:-SB82418}"
-# -----------------------------------------------------------------------------
-# System Profile 1: OzSTAR Default (/fred/oz451) [COMMENTED OUT]
-# -----------------------------------------------------------------------------
-# USER_PATH="/fred/oz451"
-# DATA_SRC_ROOT="${DATA_SRC_ROOT:-${USER_PATH}/data/craco}"
-# DATA_ROOT="${USER_PATH}/${USER}/data"
-# OUT_ROOT="${USER_PATH}/${USER}/data"
-# BIND_SRC="${USER_PATH}"
-# CONTAINER_DIR="${USER_PATH}/${USER}/containers"
-# LOG_DIR="${USER_PATH}/${USER}/lotrun_processing/logs"
-# SCRIPT_DIR="${USER_PATH}/$USER/scripts/lotrun_processing"
-# USE_CONTAINER="False"
-# DOWNLOAD_PARTITION="datamover"
 
-# -----------------------------------------------------------------------------
-# System Profile 2: OzSTAR Fast Scratch (/aphid/scratch-3month) [COMMENTED OUT]
-# Fast NVMe/scratch filesystem. Retains data for 3 months.
-# -----------------------------------------------------------------------------
-# USER_PATH="/aphid/scratch-3month/${USER}"
-# DATA_SRC_ROOT="/fred/oz451/data/craco" # Keep pointing to /fred so symlinking works
-# DATA_ROOT="${USER_PATH}/data/continuum"
-# OUT_ROOT="${USER_PATH}/data/continuum"
-# BIND_SRC="/fred/oz451"
-# export APPTAINER_BINDPATH="/fred/oz451,/aphid/scratch-3month"
-# CONTAINER_DIR="/fred/oz451/${USER}/containers"
-# LOG_DIR="${USER_PATH}/lotrun_processing/logs"
-# SCRIPT_DIR="/fred/oz451/${USER}/scripts/lotrun_processing"
-# USE_CONTAINER="False"
-# DOWNLOAD_PARTITION="datamover"
+# Auto-detect cluster unless LOTRUN_CLUSTER is explicitly set (ozstar | ozstar-aphid | virga)
+if [[ -z "${LOTRUN_CLUSTER:-}" ]]; then
+  if [[ -d "/fred/oz451" ]]; then
+    LOTRUN_CLUSTER="ozstar"
+  else
+    LOTRUN_CLUSTER="virga"
+  fi
+fi
+export LOTRUN_CLUSTER
 
-# -----------------------------------------------------------------------------
-# System Profile 3: Petrichor / Virga (/scratch3/zic006/lotrun) [ACTIVE]
-# CSIRO HPC cluster with /scratch3 filesystem and 'io' datamover partition.
-# Software & containers live persistently in /datasets/work/allegro-store/work/data/lotrun
-# and are symlinked into /scratch3/zic006/lotrun/{scripts,containers}.
-# -----------------------------------------------------------------------------
-export USER="zic006"
-export USER_PATH="/scratch3/${USER}/lotrun"
-PERSISTENT_SOFTWARE_ROOT="/datasets/work/allegro-store/work/data/lotrun"
-export DATA_SRC_ROOT="${USER_PATH}/data/craco"
-export DATA_ROOT="${USER_PATH}/data"
-export OUT_ROOT="${USER_PATH}/data"
-export CONT_OUT_ROOT="${USER_PATH}/data"
-export NATIVE_OUT_ROOT="${USER_PATH}/data"
 CONT_OUT_SUBDIR="cont_combined"
 CONT_CALTABLE_DIR="caltables"
 NATIVE_OUT_SUBDIR="native_combined"
-export BIND_SRC="${USER_PATH}"
-export APPTAINER_BINDPATH="${USER_PATH},${PERSISTENT_SOFTWARE_ROOT}"
-export CONTAINER_DIR="${USER_PATH}/containers"
-export LOG_DIR="${USER_PATH}/logs/lotrun_processing"
-export SCRIPT_DIR="${USER_PATH}/scripts/lotrun_processing"
-export CRYSTALBALL_ENV="${USER_PATH}/scripts/crystalball_env"
-export USE_CONTAINER="False"        # venv for fastducc/python; Flint/CASA/WSClean still use SIFs
-export DOWNLOAD_PARTITION="io"
-export SBATCH_ACCOUNT="OD-241659"
-export SLURM_ACCOUNT="OD-241659"
-export CUPY_CACHE_DIR="${USER_PATH}/.cupy_cache"
-# FastDUCC/Dask spill and cache root (FastDUCC otherwise falls back to an OzSTAR path)
-export GLOBAL_SCRATCH_DIR="${USER_PATH}/scratch/lotrun_processing"
-export LOTRUN_CUDA_MODULE="${LOTRUN_CUDA_MODULE:-cuda/12.4.1}"
-export LOTRUN_CMAKE_MODULE="${LOTRUN_CMAKE_MODULE:-cmake/3.31.0}"
-export LOTRUN_CUDA_HOME="${LOTRUN_CUDA_HOME:-/apps/cuda/12.4.1}"
-export LOTRUN_PYTHON_MODULE="${LOTRUN_PYTHON_MODULE:-}"
-export DS_PROJECT="OD-241659"
-export DS_SLURM_ACCOUNT="OD-241659"
-export DS_SLURM_PARTITION=""
-export CB_DASK_SLURM_ACCOUNT="OD-241659"
-export CB_DASK_SLURM_PARTITION=""
-export FD_GPU_PARTITION=""
-export FD_GPU_GRES="gpu:1"
+
+case "${LOTRUN_CLUSTER}" in
+  ozstar)
+    export USER_PATH="/fred/oz451"
+    export DATA_SRC_ROOT="${DATA_SRC_ROOT:-${USER_PATH}/data/craco}"
+    export DATA_ROOT="${USER_PATH}/${USER}/data"
+    export OUT_ROOT="${USER_PATH}/${USER}/data"
+    export CONT_OUT_ROOT="${USER_PATH}/${USER}/data"
+    export NATIVE_OUT_ROOT="${USER_PATH}/${USER}/data"
+    export BIND_SRC="${USER_PATH}"
+    export APPTAINER_BINDPATH="${USER_PATH}"
+    export CONTAINER_DIR="${USER_PATH}/${USER}/containers"
+    export LOG_DIR="${USER_PATH}/${USER}/lotrun_processing/logs"
+    export SCRIPT_DIR="${USER_PATH}/${USER}/scripts/lotrun_processing"
+    export CRYSTALBALL_ENV="${USER_PATH}/${USER}/scripts/crystalball_nt"
+    export USE_CONTAINER="False"
+    export DOWNLOAD_PARTITION="datamover"
+    export SBATCH_ACCOUNT="oz451"
+    export SLURM_ACCOUNT="oz451"
+    export CUPY_CACHE_DIR="${USER_PATH}/${USER}/.cupy_cache"
+    export GLOBAL_SCRATCH_DIR="/aphid/scratch-3month/${USER}/lotrun_processing"
+    export LOTRUN_CUDA_MODULE="${LOTRUN_CUDA_MODULE:-cuda/12.2.0}"
+    export LOTRUN_CMAKE_MODULE="${LOTRUN_CMAKE_MODULE:-cmake/3.27.6}"
+    export LOTRUN_CUDA_HOME="${LOTRUN_CUDA_HOME:-/apps/modules/software/CUDA/12.2.0}"
+    export LOTRUN_PYTHON_MODULE="${LOTRUN_PYTHON_MODULE:-python-scientific/3.11.5-foss-2023b}"
+    export DS_PROJECT="oz451"
+    export DS_SLURM_ACCOUNT="oz451"
+    export DS_SLURM_PARTITION="milan"
+    export CB_DASK_SLURM_ACCOUNT="oz451"
+    export CB_DASK_SLURM_PARTITION="milan"
+    export FD_GPU_PARTITION="milan-c,milan-gpu"
+    export FD_GPU_GRES="gpu:a100:1"
+    ;;
+  ozstar-aphid)
+    export USER_PATH="/aphid/scratch-3month/${USER}"
+    export DATA_SRC_ROOT="/fred/oz451/data/craco"
+    export DATA_ROOT="${USER_PATH}/data/continuum"
+    export OUT_ROOT="${USER_PATH}/data/continuum"
+    export CONT_OUT_ROOT="${USER_PATH}/data/continuum"
+    export NATIVE_OUT_ROOT="${USER_PATH}/data/continuum"
+    export BIND_SRC="/fred/oz451"
+    export APPTAINER_BINDPATH="/fred/oz451,/aphid/scratch-3month"
+    export CONTAINER_DIR="/fred/oz451/${USER}/containers"
+    export LOG_DIR="${USER_PATH}/lotrun_processing/logs"
+    export SCRIPT_DIR="/fred/oz451/${USER}/scripts/lotrun_processing"
+    export CRYSTALBALL_ENV="/fred/oz451/${USER}/scripts/crystalball_nt"
+    export USE_CONTAINER="False"
+    export DOWNLOAD_PARTITION="datamover"
+    export SBATCH_ACCOUNT="oz451"
+    export SLURM_ACCOUNT="oz451"
+    export CUPY_CACHE_DIR="/fred/oz451/${USER}/.cupy_cache"
+    export GLOBAL_SCRATCH_DIR="${USER_PATH}/lotrun_processing"
+    export LOTRUN_CUDA_MODULE="${LOTRUN_CUDA_MODULE:-cuda/12.2.0}"
+    export LOTRUN_CMAKE_MODULE="${LOTRUN_CMAKE_MODULE:-cmake/3.27.6}"
+    export LOTRUN_CUDA_HOME="${LOTRUN_CUDA_HOME:-/apps/modules/software/CUDA/12.2.0}"
+    export LOTRUN_PYTHON_MODULE="${LOTRUN_PYTHON_MODULE:-python-scientific/3.11.5-foss-2023b}"
+    export DS_PROJECT="oz451"
+    export DS_SLURM_ACCOUNT="oz451"
+    export DS_SLURM_PARTITION="milan"
+    export CB_DASK_SLURM_ACCOUNT="oz451"
+    export CB_DASK_SLURM_PARTITION="milan"
+    export FD_GPU_PARTITION="milan-c,milan-gpu"
+    export FD_GPU_GRES="gpu:a100:1"
+    ;;
+  virga|petrichor)
+    export USER_PATH="/scratch3/${USER}/lotrun"
+    PERSISTENT_SOFTWARE_ROOT="/datasets/work/allegro-store/work/data/lotrun"
+    export DATA_SRC_ROOT="${USER_PATH}/data/craco"
+    export DATA_ROOT="${USER_PATH}/data"
+    export OUT_ROOT="${USER_PATH}/data"
+    export CONT_OUT_ROOT="${USER_PATH}/data"
+    export NATIVE_OUT_ROOT="${USER_PATH}/data"
+    export BIND_SRC="${USER_PATH}"
+    export APPTAINER_BINDPATH="${USER_PATH},${PERSISTENT_SOFTWARE_ROOT}"
+    export CONTAINER_DIR="${USER_PATH}/containers"
+    export LOG_DIR="${USER_PATH}/logs/lotrun_processing"
+    export SCRIPT_DIR="${USER_PATH}/scripts/lotrun_processing"
+    export CRYSTALBALL_ENV="${USER_PATH}/scripts/crystalball_env"
+    export USE_CONTAINER="False"
+    export DOWNLOAD_PARTITION="io"
+    export SBATCH_ACCOUNT="OD-241659"
+    export SLURM_ACCOUNT="OD-241659"
+    export CUPY_CACHE_DIR="${USER_PATH}/.cupy_cache"
+    export GLOBAL_SCRATCH_DIR="${USER_PATH}/scratch/lotrun_processing"
+    export LOTRUN_CUDA_MODULE="${LOTRUN_CUDA_MODULE:-cuda/12.4.1}"
+    export LOTRUN_CMAKE_MODULE="${LOTRUN_CMAKE_MODULE:-cmake/3.31.0}"
+    export LOTRUN_CUDA_HOME="${LOTRUN_CUDA_HOME:-/apps/cuda/12.4.1}"
+    export LOTRUN_PYTHON_MODULE="${LOTRUN_PYTHON_MODULE:-}"
+    export DS_PROJECT="OD-241659"
+    export DS_SLURM_ACCOUNT="OD-241659"
+    export DS_SLURM_PARTITION=""
+    export CB_DASK_SLURM_ACCOUNT="OD-241659"
+    export CB_DASK_SLURM_PARTITION=""
+    export FD_GPU_PARTITION=""
+    export FD_GPU_GRES="gpu:1"
+    ;;
+  *)
+    echo "ERROR: Unknown LOTRUN_CLUSTER='${LOTRUN_CLUSTER}' (expected ozstar, ozstar-aphid, virga, or petrichor)" >&2
+    return 1 2>/dev/null || exit 1
+    ;;
+esac
 
 # -------------------- Dry-run controls --------------------
 DRY_RUN="${DRY_RUN:-0}"

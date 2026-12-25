@@ -11,12 +11,11 @@ set -euo pipefail
 
 # ---------------------- User-configurable via --export ----------------------
 SBID=${SBID:-SB77974}
-USER_PATH=${USER_PATH:-/scratch3/zic006/lotrun}
-DATA_ROOT=${DATA_ROOT:-${USER_PATH}/data}
-BIND_SRC=${BIND_SRC:-${USER_PATH}}
-SCRIPT_DIR=${SCRIPT_DIR:-${USER_PATH}/scripts/lotrun_processing}
-CRYSTALBALL_ENV=${CRYSTALBALL_ENV:-${USER_PATH}/scripts/crystalball_env}
-CONTAINER_DIR=${CONTAINER_DIR:-${USER_PATH}/containers}
+: "${DATA_ROOT:?DATA_ROOT must be set via config.sh}"
+: "${BIND_SRC:?BIND_SRC must be set via config.sh}"
+: "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
+: "${CRYSTALBALL_ENV:?CRYSTALBALL_ENV must be set via config.sh}"
+: "${CONTAINER_DIR:?CONTAINER_DIR must be set via config.sh}"
 FLINT_CASA_SIF=${FLINT_CASA_SIF:-${CONTAINER_DIR}/flint-containers_casa.sif}
 FLINT_WSCLEAN_SIF=${FLINT_WSCLEAN_SIF:-${CONTAINER_DIR}/flint-containers_wsclean.sif}
 FLINT_CALIBRATE_SIF=${FLINT_CALIBRATE_SIF:-${CONTAINER_DIR}/flint-containers_calibrate.sif}
