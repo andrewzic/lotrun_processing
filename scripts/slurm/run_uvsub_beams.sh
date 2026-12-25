@@ -24,6 +24,7 @@ SCRIPT=${SCRIPT:-${SCRIPT_DIR}/src/casa/uvsub_ms_beams.py}
 OUT_PREFIX=${OUT_PREFIX:-"uvsub"}
 INDEX=${INDEX:-1}
 SELFCAL=${SELFCAL:-1}
+DELETE_PREVIOUS=${DELETE_PREVIOUS:-""} # set to --delete-previous to remove input MS after validated uvsub output
 # ---------------------------------------------------------------------------
 
 module load apptainer
@@ -96,6 +97,13 @@ fi
 for ms in "${msnames[@]}"
 do
     echo "uvsub on: ${ms}"
-    apptainer exec --bind "${BIND_SRC}:${BIND_SRC}" "${FLINT_CASA_SIF}" python3 "${SCRIPT}" --ms "${ms}" --index "${INDEX}" --out-prefix "${OUT_PREFIX}"
+    cmd=(
+        apptainer exec --bind "${BIND_SRC}:${BIND_SRC}" "${FLINT_CASA_SIF}"
+        python3 "${SCRIPT}" --ms "${ms}" --index "${INDEX}" --out-prefix "${OUT_PREFIX}"
+    )
+    if [[ -n "${DELETE_PREVIOUS}" ]]; then
+        cmd+=( "--delete-previous" )
+    fi
+    "${cmd[@]}"
 done
   

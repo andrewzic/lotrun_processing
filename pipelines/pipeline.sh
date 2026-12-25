@@ -28,6 +28,8 @@ for arg in "$@"; do
     USE_CONTINUUM_SELFCAL=*) USE_CONTINUUM_SELFCAL_CLI="${arg#USE_CONTINUUM_SELFCAL=}" ;;
     CONTINUUM_SELFCAL_IMAGE_MODE=*) CONTINUUM_SELFCAL_IMAGE_MODE_CLI="${arg#CONTINUUM_SELFCAL_IMAGE_MODE=}" ;;
     ENABLE_SKYMODEL_SELFCAL=*) ENABLE_SKYMODEL_SELFCAL_CLI="${arg#ENABLE_SKYMODEL_SELFCAL=}" ;;
+    CLEANUP_INTERMEDIATES=*) CLEANUP_INTERMEDIATES_CLI="${arg#CLEANUP_INTERMEDIATES=}" ;;
+    KEEP_CALB0=*) KEEP_CALB0_CLI="${arg#KEEP_CALB0=}" ;;
     FD_PLOT_CANDS_ONLY=*|PLOT_CANDS_ONLY=*) FD_PLOT_CANDS_ONLY_CLI="${arg#*=}" ;;
     FD_NO_VAR_SEARCH=*|NO_VAR_SEARCH=*) FD_NO_VAR_SEARCH_CLI="${arg#*=}" ;;
     FD_NO_BOX_SEARCH=*|NO_BOX_SEARCH=*) FD_NO_BOX_SEARCH_CLI="${arg#*=}" ;;
@@ -98,6 +100,12 @@ if [[ "${CONFIG_LOADED}" == "1" ]]; then
     if [[ -n "${ENABLE_SKYMODEL_SELFCAL_CLI+x}" ]]; then
       ENABLE_SKYMODEL_SELFCAL="${ENABLE_SKYMODEL_SELFCAL_CLI}"
     fi
+    if [[ -n "${CLEANUP_INTERMEDIATES_CLI+x}" ]]; then
+      CLEANUP_INTERMEDIATES="${CLEANUP_INTERMEDIATES_CLI}"
+    fi
+    if [[ -n "${KEEP_CALB0_CLI+x}" ]]; then
+      KEEP_CALB0="${KEEP_CALB0_CLI}"
+    fi
 else
   if [[ "${SHOW_HELP}" == "1" ]]; then
     SC_INDEX=(1 2 3 4 5 6 7)
@@ -153,6 +161,32 @@ fi
 if [[ "${USE_CONTINUUM_SELFCAL}" == "1" && "${CONTINUUM_SELFCAL_IMAGE_MODE}" != "averaged" && "${CONTINUUM_SELFCAL_IMAGE_MODE}" != "native" ]]; then
   echo "Error: CONTINUUM_SELFCAL_IMAGE_MODE must be 'averaged' or 'native' (got '${CONTINUUM_SELFCAL_IMAGE_MODE}')" >&2
   exit 1
+fi
+
+CLEANUP_INTERMEDIATES="${CLEANUP_INTERMEDIATES:-1}"
+if [[ -n "${CLEANUP_INTERMEDIATES_CLI+x}" ]]; then
+  CLEANUP_INTERMEDIATES="${CLEANUP_INTERMEDIATES_CLI}"
+fi
+KEEP_CALB0="${KEEP_CALB0:-1}"
+if [[ -n "${KEEP_CALB0_CLI+x}" ]]; then
+  KEEP_CALB0="${KEEP_CALB0_CLI}"
+fi
+if [[ "${CLEANUP_INTERMEDIATES}" != "0" && "${CLEANUP_INTERMEDIATES}" != "1" ]]; then
+  echo "Error: CLEANUP_INTERMEDIATES must be '0' or '1' (got '${CLEANUP_INTERMEDIATES}')" >&2
+  exit 1
+fi
+if [[ "${KEEP_CALB0}" != "0" && "${KEEP_CALB0}" != "1" ]]; then
+  echo "Error: KEEP_CALB0 must be '0' or '1' (got '${KEEP_CALB0}')" >&2
+  exit 1
+fi
+
+delete_prev_intermediates=""
+delete_prev_calb0=""
+if [[ "${CLEANUP_INTERMEDIATES}" == "1" ]]; then
+  delete_prev_intermediates="--delete-previous"
+  if [[ "${KEEP_CALB0}" == "0" ]]; then
+    delete_prev_calb0="--delete-previous"
+  fi
 fi
 
 __DRY_JID_SEQ="${DRY_FAKE_START:-490000}"
@@ -330,6 +364,8 @@ if [[ "${SHOW_HELP}" == "1" ]]; then
   echo "  USE_CONTINUUM_SELFCAL  Set to 1 to apply continuum scienceData selfcal tables instead of CRACO selfcal loop (default: 0)"
   echo "  CONTINUUM_SELFCAL_IMAGE_MODE  'averaged' (10s imaging + predict) or 'native' (direct native imaging + uvsub) when USE_CONTINUUM_SELFCAL=1 (default: averaged)"
   echo "  ENABLE_SKYMODEL_SELFCAL  Set to 1 to run Round 0 phase-only sky-model selfcal against RACS-low 3 before initial_scratch (default: 1)"
+  echo "  CLEANUP_INTERMEDIATES  Set to 1 to delete superseded per-scan MSs after downstream outputs are verified (default: 1)"
+  echo "  KEEP_CALB0    Set to 1 to keep *.calB0.ms for re-branching selfcal; 0 to also delete after applycal (default: 1)"
   echo "  FD_PLOT_CANDS_ONLY  Set to 1 to only plot candidates in FastDUCC (default: 0)"
   echo "  FD_NO_VAR_SEARCH    Set to 1 to disable variance search in FastDUCC (default: 0)"
   echo "  FD_NO_BOX_SEARCH    Set to 1 to disable box search in FastDUCC (default: 0)"
@@ -513,7 +549,8 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
                     TIME_INTERP="${CONTINUUM_SELFCAL_TIME_INTERP:-linear}" \
                     FREQ_INTERP="${CONTINUUM_SELFCAL_FREQ_INTERP:-nearest}" \
                     FLINT_CASA_SIF="${FLINT_CASA_SIF}" BIND_SRC="${BIND_SRC}" \
-                    SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLY_CONT_SELFCAL_SCRIPT:-${SCRIPT_DIR}/src/casa/adapt_continuum_caltables.py}" )
+                    SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLY_CONT_SELFCAL_SCRIPT:-${SCRIPT_DIR}/src/casa/adapt_continuum_caltables.py}" \
+                    DELETE_PREVIOUS="${delete_prev_calb0}" )
   jid_cont_apply=$(chain "$jid_cont_apply" "applycal_cont_selfcal_native")
 
   cont_wsclean_init_opts="${CONTINUUM_SELFCAL_WSCLEAN_INIT_OPTS:-${WSCLEAN_OPTS[0]}}"
@@ -527,7 +564,7 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
 
     jid_cat_native=$( sbatch_submit "concat_native" "${CONCAT_NATIVE_TIME}" "${CONCAT_CPUS}" "${CONCAT_MEM}" "${ARRAY_SPEC}" "${RUN_CONCAT}" "${jid_cont_apply}" \
                       SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" OUT_ROOT="${NATIVE_OUT_ROOT}" OUT_SUBDIR="${NATIVE_OUT_SUBDIR}" PATTERN="${native_calg_scan_pattern}" \
-                      PYTHON="${CONCAT_PYTHON}" SCRIPT="${CONCAT_SCRIPT}" CONCAT_OPTS="--no-timeaverage" )
+                      PYTHON="${CONCAT_PYTHON}" SCRIPT="${CONCAT_SCRIPT}" CONCAT_OPTS="--no-timeaverage" DELETE_PREVIOUS="${delete_prev_intermediates}" )
     jid_cat_native=$(chain "$jid_cat_native" "concat_native")
 
     if [[ "${ENABLE_SKYMODEL_SELFCAL}" == "1" ]]; then
@@ -705,7 +742,7 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
       native_calg_in_pattern="${APPLYCAL_NATIVE_START_PATTERN/calB0/${cont_calg_tag}}"
       jid_apply_sm_native=$( sbatch_submit "applycal_skymodel_native" "${APPLYCAL_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_APPLYCAL}" "${jid_img_final}" \
                              SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${native_calg_in_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" BIND_SRC="${BIND_SRC}" \
-                             SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLYCAL_SCRIPT}" CAL_DIR="${CONT_OUT_SUBDIR}/${CONT_CALTABLE_DIR:-caltables}" EXTENSION="G0" DELETE_PREVIOUS="" LAST_INDEX="${last_idx}" )
+                             SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLYCAL_SCRIPT}" CAL_DIR="${CONT_OUT_SUBDIR}/${CONT_CALTABLE_DIR:-caltables}" EXTENSION="G0" DELETE_PREVIOUS="${delete_prev_intermediates}" LAST_INDEX="${last_idx}" )
       jid_before_predict=$(chain "$jid_apply_sm_native" "applycal_skymodel_native")
     else
       jid_before_predict="${jid_img_final}"
@@ -723,11 +760,11 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
 
     jid_uvs_native=$( sbatch_submit "uvsub_native" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${ARRAY_SPEC}" "${RUN_UVSUB}" "${jid_predict_native}" \
                       SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${uvsub_native_calg_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
-                      BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="0" EXTENSION="${final_native_tag}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
+                      BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="0" EXTENSION="${final_native_tag}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" DELETE_PREVIOUS="${delete_prev_intermediates}" )
     jid_uvs_native=$(chain "$jid_uvs_native" "uvsub_native")
 
     jid_cat_native=$( sbatch_submit "concat_native" "${CONCAT_NATIVE_TIME}" "${CONCAT_CPUS}" "${CONCAT_MEM}" "${ARRAY_SPEC}" "${RUN_CONCAT}" "${jid_uvs_native}" \
-                      SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" OUT_ROOT="${NATIVE_OUT_ROOT}" OUT_SUBDIR="${NATIVE_OUT_SUBDIR}" PATTERN="${CONCAT_NATIVE_INPUT_PATTERN}" PYTHON="${CONCAT_PYTHON}" SCRIPT="${CONCAT_SCRIPT}" CONCAT_OPTS="--no-timeaverage" )
+                      SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" OUT_ROOT="${NATIVE_OUT_ROOT}" OUT_SUBDIR="${NATIVE_OUT_SUBDIR}" PATTERN="${CONCAT_NATIVE_INPUT_PATTERN}" PYTHON="${CONCAT_PYTHON}" SCRIPT="${CONCAT_SCRIPT}" CONCAT_OPTS="--no-timeaverage" DELETE_PREVIOUS="${delete_prev_intermediates}" )
     jid_cat_native=$(chain "$jid_cat_native" "concat_native")
 
     jid_native_uvsub_ready="${jid_cat_native}"
@@ -931,7 +968,7 @@ fi
 applycal_pattern="${APPLYCAL_NATIVE_START_PATTERN//\{beam:02d\}/*}"
 jid_applycal=$( sbatch_submit "applycal_native" "${APPLYCAL_TIME}" "${SC_CPUS}" "${SC_MEM}" "${BIGARRAY_SPEC}" "${RUN_APPLYCAL}" "${jid_uvsub_concat}" \
                  SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${applycal_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" BIND_SRC="${BIND_SRC}" \
-                 SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLYCAL_SCRIPT}" CAL_DIR="${active_caltable_dir}" EXTENSION="G*" DELETE_PREVIOUS="" LAST_INDEX="${last_idx}" )
+                 SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${APPLYCAL_SCRIPT}" CAL_DIR="${active_caltable_dir}" EXTENSION="G*" DELETE_PREVIOUS="${delete_prev_calb0}" LAST_INDEX="${last_idx}" )
 jid_applycal=$(chain "$jid_applycal" "applycal_native")
 
 # Predict from 2h continuum model onto native res (pattern is last produced calG<last_idx>)
@@ -950,12 +987,12 @@ jid_predict_native=$(chain "$jid_predict_native" "predict_native")
 uvsub_native_pattern="${UVSUB_NATIVE_INPUT_PATTERN//\{beam:02d\}/*}"
 jid_uvs_native=$( sbatch_submit "uvsub_native" "${UVSUB_TIME}" "${SC_CPUS}" "${SC_MEM}" "${BIGARRAY_SPEC}" "${RUN_UVSUB}" "${jid_predict_native}" \
                   SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${uvsub_native_pattern}" FLINT_CASA_SIF="${FLINT_CASA_SIF}" \
-                  BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="${last_idx}" EXTENSION="G${last_idx}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" )
+                  BIND_SRC="${BIND_SRC}" SCRIPT_DIR="${SCRIPT_DIR}" SCRIPT="${UVSUB_SCRIPT}" INDEX="${last_idx}" EXTENSION="G${last_idx}" OUT_PREFIX="${UVSUB_OUT_PREFIX}" DELETE_PREVIOUS="${delete_prev_intermediates}" )
 jid_uvs_native=$(chain "$jid_uvs_native" "uvsub_native")
 
 # 8) concat scans (native)
 jid_cat_native=$( sbatch_submit "concat_native" "${CONCAT_NATIVE_TIME}" "${CONCAT_CPUS}" "${CONCAT_MEM}" "${ARRAY_SPEC}" "${RUN_CONCAT}" "${jid_uvs_native}" \
-           SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" OUT_ROOT="${NATIVE_OUT_ROOT}" OUT_SUBDIR="${NATIVE_OUT_SUBDIR}" PATTERN="${CONCAT_NATIVE_INPUT_PATTERN}" PYTHON="${CONCAT_PYTHON}" SCRIPT="${CONCAT_SCRIPT}" CONCAT_OPTS="--no-timeaverage" )
+           SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" OUT_ROOT="${NATIVE_OUT_ROOT}" OUT_SUBDIR="${NATIVE_OUT_SUBDIR}" PATTERN="${CONCAT_NATIVE_INPUT_PATTERN}" PYTHON="${CONCAT_PYTHON}" SCRIPT="${CONCAT_SCRIPT}" CONCAT_OPTS="--no-timeaverage" DELETE_PREVIOUS="${delete_prev_intermediates}" )
 jid_cat_native=$(chain "$jid_cat_native" "concat_native")
 
 jid_native_uvsub_ready="${jid_cat_native}"

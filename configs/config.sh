@@ -10,7 +10,7 @@
 #   of any previously exported environment variables.  Edit this file to change
 #   any setting; do not rely on exporting variables before invocation.
 # - Exceptions (kept as ${VAR:-default} so they can be set externally):
-#     DRY_RUN, DRY_FAKE_START, DRY_PRINT_CMDS, USER
+#     DRY_RUN, DRY_FAKE_START, DRY_PRINT_CMDS, USER, CLEANUP_INTERMEDIATES, KEEP_CALB0
 # - Keep strings double-quoted; paths without spaces are fine unquoted.
 # =============================================================================
 
@@ -168,6 +168,8 @@ export EYEPATCH_SIF="${CRYSTALBALL_SIF}"
 
 # -------------------- General Parameters ----------------
 CLOBBER="True" #clobber uvfits before importing | set to "True" or 1 to enable
+CLEANUP_INTERMEDIATES="${CLEANUP_INTERMEDIATES:-1}" # 1 = delete superseded per-scan MSs after downstream output is verified
+KEEP_CALB0="${KEEP_CALB0:-1}" # 1 = keep *.calB0.ms for re-branching selfcal; 0 = also delete after applycal
 ARRAY_SPEC="0-35"
 BIGARRAY_SPEC="0-500"
 

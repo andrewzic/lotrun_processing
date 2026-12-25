@@ -16,12 +16,54 @@ except Exception:
     except Exception:
         pass
 
+def is_protected_ms_path(path: str) -> bool:
+    """
+    Return True if path points to a protected artifact that automatic cleanup
+    must never delete: ``*.uvfits``, ``continuum_images/``, ``caltables*``,
+    or ``native_combined/``.
+    """
+    norm = os.path.normpath(path)
+    base = os.path.basename(norm)
+    if base.lower().endswith(".uvfits"):
+        return True
+    parts = [p for p in norm.split(os.sep) if p and p != "."]
+    for part in parts:
+        if part in ("continuum_images", "native_combined") or part.startswith("caltables"):
+            return True
+    return False
+
+
+def verify_ms_nonempty(ms_path: str) -> bool:
+    """
+    Return True if ``ms_path`` is an existing directory containing a non-empty
+    ``table.dat`` file.
+    """
+    if not os.path.isdir(ms_path):
+        return False
+    table_dat = os.path.join(ms_path, "table.dat")
+    try:
+        return os.path.isfile(table_dat) and os.path.getsize(table_dat) > 0
+    except OSError:
+        return False
+
+
 def remove_ms_safely(msname: str, ignore_errors: bool = False) -> None:
     """
     Remove a measurement set directory and its associated .flagversions directory if they exist.
+    Symlinks (including dangling symlinks and symlinks to directories) are unlinked only;
+    their targets are never modified or recursively removed.
     """
     for path in (msname, f"{msname}.flagversions"):
-        if os.path.exists(path):
+        if os.path.islink(path):
+            if ignore_errors:
+                try:
+                    os.unlink(path)
+                except Exception:
+                    pass
+            else:
+                print(f"Unlinking symlink: {path}")
+                os.unlink(path)
+        elif os.path.exists(path):
             if os.path.isdir(path):
                 if ignore_errors:
                     shutil.rmtree(path, ignore_errors=True)
@@ -37,6 +79,32 @@ def remove_ms_safely(msname: str, ignore_errors: bool = False) -> None:
                 else:
                     print(f"Removing file: {path}")
                     os.remove(path)
+
+
+def delete_previous_ms_safely(
+    msname: str,
+    output_ms: str,
+    ignore_errors: bool = False,
+) -> bool:
+    """
+    Delete superseded input MS (and its ``.flagversions``) only after verifying
+    that ``output_ms`` exists and is non-empty, and never touching protected paths
+    or symlink targets.
+
+    Returns True if removal was performed, False if skipped for safety.
+    """
+    if os.path.abspath(msname) == os.path.abspath(output_ms):
+        print(f"WARN: Refusing to delete input because it matches output: {msname}")
+        return False
+    if is_protected_ms_path(msname):
+        print(f"WARN: Refusing to delete protected path: {msname}")
+        return False
+    if not verify_ms_nonempty(output_ms):
+        raise RuntimeError(
+            f"Output MS missing or empty; refusing to delete input '{msname}': '{output_ms}'"
+        )
+    remove_ms_safely(msname, ignore_errors=ignore_errors)
+    return True
 
 # Common CASA ensure functions
 def ensure_casa_applycal() -> bool:
@@ -237,9 +305,9 @@ def find_caltables(data_root: str, sbid: str, cal_dir: str, beam: int, extension
     return matches
 
 def validate_and_clean_ms(msname: str, outputvis: str, delete_previous: bool=True) -> bool:
-    # Basic existence check
-    if not os.path.isdir(outputvis):
-        raise RuntimeError(f"Split did not produce output MS: {outputvis}")
+    # Basic existence and non-empty table.dat check
+    if not verify_ms_nonempty(outputvis):
+        raise RuntimeError(f"Output MS missing or empty: {outputvis}")
 
     # Validate row counts (must match)
     old_rows = _ms_nrows(msname)
@@ -257,7 +325,7 @@ def validate_and_clean_ms(msname: str, outputvis: str, delete_previous: bool=Tru
     # Delete previous generation MS only after successful validation
     if delete_previous:
         try:
-            remove_ms_safely(msname)
+            delete_previous_ms_safely(msname, outputvis)
         except Exception as e:
             # fail the whole task if deletion has filesystem hiccups
             raise RuntimeError(f"ERROR: Failed to remove {msname}: {e}")
@@ -675,13 +743,15 @@ def apply_gain(old_ms, new_ms, gaintables, args):
     print(f"[{datetime.now().isoformat()}] split: vis={old_ms}, outputvis={new_ms}, datcolumn='corrected'")
     split(vis=old_ms, outputvis=new_ms, datacolumn="corrected")
 
-def run_uvsub(msname: str, out_prefix: str = "uvsub") -> None:
+def run_uvsub(msname: str, out_prefix: str = "uvsub", delete_previous: bool = False) -> None:
     from casatasks import uvsub, split
     outputvis = msname.replace(".ms", f".{out_prefix}.ms")
     print(f"Running uvsub: {msname} -> {outputvis}")
     uvsub(vis=msname)
     remove_ms_safely(outputvis)
     split(vis=msname, outputvis=outputvis, datacolumn="corrected")
+    if delete_previous:
+        validate_and_clean_ms(msname, outputvis, delete_previous=True)
 
 def split_to_nspws(old_ms: str, nspws: int) -> str:
     """Split old_ms into nspws spectral windows."""

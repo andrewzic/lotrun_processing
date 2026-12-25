@@ -19,6 +19,7 @@ PATTERN=${PATTERN:-"20??*/*beam{beam:02d}*.20????????????.avg.calB0.ms"}   # rel
 PYTHON="${PYTHON:-apptainer exec --bind ${BIND_SRC:?BIND_SRC must be set}:${BIND_SRC} ${FLINT_CASA_SIF:?FLINT_CASA_SIF must be set} python3}"
 : "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 SCRIPT=${SCRIPT:-${SCRIPT_DIR}/src/casa/concat_ms_beams.py}
+DELETE_PREVIOUS=${DELETE_PREVIOUS:-""} # set to --delete-previous to remove per-scan inputs after verified concat output
 # ---------------------------------------------------------------------
 
 # Resolve the beam-specific glob by formatting {beam:02d}
@@ -36,5 +37,5 @@ echo "SBID=$SBID DATA_ROOT=$DATA_ROOT OUT_ROOT=$OUT_ROOT BEAM=$SLURM_ARRAY_TASK_
 module load apptainer
 
 # ------------------------- EXECUTION LINE -----------------------------
-$PYTHON "$SCRIPT" --sbid "$SBID" --data-root "$DATA_ROOT" --out-root "$OUT_ROOT" --out-subdir "$OUT_SUBDIR" --pattern "${glob}" --beam "$SLURM_ARRAY_TASK_ID" ${CONCAT_OPTS:-}
+$PYTHON "$SCRIPT" --sbid "$SBID" --data-root "$DATA_ROOT" --out-root "$OUT_ROOT" --out-subdir "$OUT_SUBDIR" --pattern "${glob}" --beam "$SLURM_ARRAY_TASK_ID" ${CONCAT_OPTS:-} ${DELETE_PREVIOUS:+--delete-previous}
 # ---------------------------------------------------------------------

@@ -52,7 +52,7 @@ def main():
     import os
     import shutil
     import re
-    from ms_tools import remove_ms_safely
+    from ms_tools import remove_ms_safely, validate_and_clean_ms
 
     last_index = os.environ.get("LAST_INDEX")
     if last_index and args.extension.startswith("G"):
@@ -114,7 +114,7 @@ def main():
                     remove_ms_safely(outputvis)
                     shutil.copytree(msname, outputvis)
                     if args.delete_previous:
-                        remove_ms_safely(msname)
+                        validate_and_clean_ms(msname, outputvis, delete_previous=True)
         # except Exception as e:
         #     print(f"ERROR: Beam {beam:02d} failed: {e}", file=sys.stderr)
         #     exit_code = 2

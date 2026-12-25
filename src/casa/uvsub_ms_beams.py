@@ -24,6 +24,7 @@ def parse_args():
     # parser.add_argument("--beam", type=int, help="Single beam index to process (0..36)")
     # parser.add_argument("--beams", default="all", help='Comma-separated list (e.g., "0,5,12") or "all" for 0..36')
     parser.add_argument("--out-prefix", default="uvsub", help="label for uvsub file")
+    parser.add_argument("--delete-previous", action="store_true", help="Delete input MS (and .flagversions) after validated uvsub output")
     parser.add_argument("--dry-run", action="store_true", help="List planned operations without running uvsub")
     return parser.parse_args()
 
@@ -48,7 +49,7 @@ def main():
     exit_code = 0
 
     if not args.dry_run:
-        run_uvsub(ms, out_prefix=out_prefix)
+        run_uvsub(ms, out_prefix=out_prefix, delete_previous=args.delete_previous)
 
     # try:
     #     if not args.dry_run:

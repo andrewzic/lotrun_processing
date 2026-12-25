@@ -13,7 +13,15 @@ import argparse
 import os
 import shutil
 import sys
-from ms_tools import find_ms_files, ensure_casa_concat, strip_scanid_from_path, do_concat, get_timebin, remove_ms_safely
+from ms_tools import (
+    find_ms_files,
+    ensure_casa_concat,
+    strip_scanid_from_path,
+    do_concat,
+    get_timebin,
+    remove_ms_safely,
+    delete_previous_ms_safely,
+)
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Concatenate MS per beam for a given SBID.")
@@ -39,6 +47,11 @@ def parse_args():
         "--no-timeaverage",
         action="store_true",
         help="Disable time averaging/regridding with mstransform after concatenation"
+    )
+    parser.add_argument(
+        "--delete-previous",
+        action="store_true",
+        help="Delete input per-scan MSs (and .flagversions) after concatenated output MS is verified on disk"
     )
     parser.add_argument(
         "--dry-run",
@@ -100,6 +113,11 @@ def main():
                 else:
                     timebin_str = f"{timebin}s"
                     do_concat(msnames, output_msname, timebin=timebin_str)
+
+            if args.delete_previous:
+                print(f"Cleaning up {len(msnames)} superseded input MS(s) after verified concat -> {output_msname}")
+                for m in msnames:
+                    delete_previous_ms_safely(m, output_msname)
 
     if not any_work and not args.dry_run:
         print("No concatenations performed (no inputs found).", file=sys.stderr)
