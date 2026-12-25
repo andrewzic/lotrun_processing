@@ -141,6 +141,7 @@ case "${LOTRUN_CLUSTER}" in
     export CB_DASK_SLURM_PARTITION="h2,h24,defq"
     export FD_GPU_PARTITION=""
     export FD_GPU_GRES="gpu:1"
+    export FD_GPU_ARRAY_CONCURRENCY="0" # 0 = unthrottled (allow all beams to run at once)
     ;;
   *)
     echo "ERROR: Unknown LOTRUN_CLUSTER='${LOTRUN_CLUSTER}' (expected ozstar, ozstar-aphid, virga, or petrichor)" >&2
@@ -277,7 +278,7 @@ WSCLEAN_OPTS[3]="${WSCLEAN_OPTS3:-"-data-column DATA -save-source-list -multisca
 WSCLEAN_OPTS[4]="${WSCLEAN_OPTS4:-"-data-column DATA -save-source-list -multiscale -mgain 0.8 -multiscale-scale-bias 0.8 -multiscale-max-scales 5 -minuvw-m 200.0 -niter 100000 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 1.0 -auto-mask 3.0 -join-channels -channels-out ${WSCLEAN_CHANNELS_OUT} -fit-spectral-pol 3"}"
 WSCLEAN_OPTS[5]="${WSCLEAN_OPTS5:-"-data-column DATA -save-source-list -multiscale -mgain 0.8 -multiscale-scale-bias 0.8 -multiscale-max-scales 5 -minuvw-m 200.0 -niter 100000 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 1.0 -auto-mask 5.0 -join-channels -channels-out ${WSCLEAN_CHANNELS_OUT} -fit-spectral-pol 3"}"
 WSCLEAN_OPTS[6]="${WSCLEAN_OPTS6:-"-data-column DATA -save-source-list -multiscale -mgain 0.8 -multiscale-scale-bias 0.8 -multiscale-max-scales 5 -minuvw-m 200.0 -niter 100000 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 1.0 -auto-mask 4.0 -join-channels -channels-out ${WSCLEAN_CHANNELS_OUT} -fit-spectral-pol 3"}"
-WSCLEAN_OPTS[7]="${WSCLEAN_OPTS7:-"-data-column DATA -save-source-list -multiscale -mgain 0.8 -multiscale-scale-bias 0.8 -multiscale-max-scales 5 -niter 100000 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 1.0 -auto-mask 4.0 -join-channels -channels-out ${WSCLEAN_CHANNELS_OUT} -fit-spectral-pol 3"}"
+WSCLEAN_OPTS[7]="${WSCLEAN_OPTS7:-"-data-column DATA -save-source-list -multiscale -mgain 0.8 -multiscale-scale-bias 0.8 -multiscale-max-scales 5 -minuvw-m 200.0 -niter 100000 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 1.0 -auto-mask 4.0 -join-channels -channels-out ${WSCLEAN_CHANNELS_OUT} -fit-spectral-pol 3"}"
 
 
 #
@@ -453,7 +454,7 @@ APPLY_CONT_SELFCAL_TIME="01:30:00"
 
 # Initial and final deep WSClean options when USE_CONTINUUM_SELFCAL="1"
 CONTINUUM_SELFCAL_WSCLEAN_INIT_OPTS="${CONTINUUM_SELFCAL_WSCLEAN_INIT_OPTS:-"${WSCLEAN_OPTS[0]}"}"
-CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS="${CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS:-"${WSCLEAN_OPTS[7]} -minuvw-m 200.0"}"
+CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS="${CONTINUUM_SELFCAL_WSCLEAN_FINAL_OPTS:-"${WSCLEAN_OPTS[7]}"}"
 # Resources for WSClean when CONTINUUM_SELFCAL_IMAGE_MODE="native"
 CONT_SELFCAL_NATIVE_WSCLEAN_MEM="20G"
 CONT_SELFCAL_NATIVE_WSCLEAN_TIME="02:00:00"
@@ -534,7 +535,7 @@ UVSUB_NATIVE_INPUT_PATTERN="20????????????/*beam{beam:02d}*.20????????????.calB0
 WSCLEAN_NATIVE_PATTERN="native_combined/*beam{beam:02d}*.calG6.uvsub.ms"
 WSCLEAN_NATIVE_MEM="20G"
 WSCLEAN_NATIVE_TIME="02:00:00"
-WSCLEAN_NATIVE_OPTS="${WSCLEAN_NATIVE_OPTS:-"-data-column DATA -no-update-model-required -mgain 0.8 -niter 1 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 90 -auto-mask 10000"}"
+WSCLEAN_NATIVE_OPTS="${WSCLEAN_NATIVE_OPTS:-"-data-column DATA -no-update-model-required -mgain 0.8 -minuvw-m 200.0 -niter 1 -pol xx -weight briggs 0.5 -scale 12asec -size 1536 1536 -auto-threshold 90 -auto-mask 10000"}"
 
 # =============================================================================
 # 10. FastDUCC Transient search
@@ -618,7 +619,7 @@ FD_GPU_CPUS="${FD_GPU_CPUS:-4}"
 FD_GPU_MEM="${FD_GPU_MEM:-32G}"
 FD_GPU_TIME="${FD_GPU_TIME:-04:00:00}"
 FD_GPU_CHUNK_SIZE="${FD_GPU_CHUNK_SIZE:-2048}"
-FD_GPU_ARRAY_CONCURRENCY="${FD_GPU_ARRAY_CONCURRENCY:-12}"
+FD_GPU_ARRAY_CONCURRENCY="${FD_GPU_ARRAY_CONCURRENCY-12}"
 
 # =============================================================================
 # 11. Dynamic Spectrum Extraction (opt-in; chunk-level HDF5 dynspec is default)
@@ -645,7 +646,7 @@ DS_CHUNK_ROWS="100000"
 DS_POL="I"
 DS_DATACOLUMN="DATA"
 DS_MIN_SNR="8.0"
-DS_MIN_UV_DISTANCE_M="0.0"
+DS_MIN_UV_DISTANCE_M="200.0"
 DS_MS_GLOB_TEMPLATE="**/cracoData*%s*uvsub.ms"
 DS_UPDATE_SUMMARY_PLOTS="${DS_UPDATE_SUMMARY_PLOTS:-false}"
 DS_VERBOSE="false"

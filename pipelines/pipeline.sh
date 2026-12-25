@@ -987,7 +987,7 @@ if [[ "${fd_device}" == "cuda" ]]; then
   fd_chunk_size="${FD_GPU_CHUNK_SIZE:-2048}"
   fd_parallel_mode="serial"
   [[ "${fd_engine}" == "wgridder" ]] && fd_engine="direct_raster"
-  if [[ -n "${FD_GPU_ARRAY_CONCURRENCY:-}" ]]; then
+  if [[ -n "${FD_GPU_ARRAY_CONCURRENCY:-}" && "${FD_GPU_ARRAY_CONCURRENCY}" != "0" ]]; then
     fd_array_spec="${ARRAY_SPEC}%${FD_GPU_ARRAY_CONCURRENCY}"
   fi
   _prev_sbatch_partition="${SBATCH_PARTITION:-}"
