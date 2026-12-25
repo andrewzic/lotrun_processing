@@ -90,6 +90,9 @@ FD_RASTER_UV_THRESHOLD="${FD_RASTER_UV_THRESHOLD:-0.0}"
 FD_DO_WGRIDDING="${FD_DO_WGRIDDING:-1}"
 FD_PRODUCT_FORMAT="${FD_PRODUCT_FORMAT:-hdf5}"
 FD_DEFER_SUMMARY_PLOTS="${FD_DEFER_SUMMARY_PLOTS:-1}"
+FD_RESUME="${FD_RESUME:-0}"
+FD_FINALIZE_ONLY="${FD_FINALIZE_ONLY:-0}"
+FD_KEEP_CHECKPOINTS="${FD_KEEP_CHECKPOINTS:-0}"
 
 if [[ "${FD_DEVICE}" == "cuda" ]]; then
   FD_PARALLEL_MODE="serial"
@@ -293,6 +296,15 @@ for ms in "${msnames[@]}"; do
     cmd+=( --do-wgridding )
   elif [[ "${FD_DO_WGRIDDING}" == "0" || "${FD_DO_WGRIDDING}" == "false" || "${FD_DO_WGRIDDING}" == "False" ]]; then
     cmd+=( --no-wgridding )
+  fi
+  if [[ "${FD_RESUME}" == "1" || "${FD_RESUME}" == "true" || "${FD_RESUME}" == "True" ]]; then
+    cmd+=( --resume )
+  fi
+  if [[ "${FD_FINALIZE_ONLY}" == "1" || "${FD_FINALIZE_ONLY}" == "true" || "${FD_FINALIZE_ONLY}" == "True" ]]; then
+    cmd+=( --finalize-only )
+  fi
+  if [[ "${FD_KEEP_CHECKPOINTS}" == "1" || "${FD_KEEP_CHECKPOINTS}" == "true" || "${FD_KEEP_CHECKPOINTS}" == "True" ]]; then
+    cmd+=( --keep-checkpoints )
   fi
   if [[ "${FD_PARALLEL_MODE}" == "serial" && -n "${SLURM_CPUS_PER_TASK:-}" ]]; then
     cmd+=( --nthreads "${SLURM_CPUS_PER_TASK}" )
