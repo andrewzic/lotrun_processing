@@ -990,10 +990,11 @@ if [[ "${fd_device}" == "cuda" ]]; then
   if [[ -n "${FD_GPU_ARRAY_CONCURRENCY:-}" ]]; then
     fd_array_spec="${ARRAY_SPEC}%${FD_GPU_ARRAY_CONCURRENCY}"
   fi
+  _prev_sbatch_partition="${SBATCH_PARTITION:-}"
   if [[ -n "${FD_GPU_PARTITION:-}" ]]; then
     export SLURM_PARTITION="${FD_GPU_PARTITION}"
   else
-    unset SLURM_PARTITION
+    unset SLURM_PARTITION SBATCH_PARTITION
   fi
   export SLURM_GRES="${FD_GPU_GRES:?FD_GPU_GRES must be set in CONFIG}"
 else
@@ -1030,6 +1031,9 @@ if [[ -n "${_prev_slurm_partition}" ]]; then
   export SLURM_PARTITION="${_prev_slurm_partition}"
 else
   unset SLURM_PARTITION
+fi
+if [[ -n "${_prev_sbatch_partition:-}" ]]; then
+  export SBATCH_PARTITION="${_prev_sbatch_partition}"
 fi
 if [[ -n "${_prev_slurm_gres}" ]]; then
   export SLURM_GRES="${_prev_slurm_gres}"

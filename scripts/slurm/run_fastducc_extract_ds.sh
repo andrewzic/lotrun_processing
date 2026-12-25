@@ -17,6 +17,9 @@ if [[ -n "${LOTRUN_PYTHON_MODULE:-}" ]]; then
 fi
 unset PYTHONPATH
 # shellcheck disable=SC1091
+if [[ ! -x "${CRYSTALBALL_ENV}/bin/python3" && -x "${CRYSTALBALL_ENV_PETRICHOR:-${CRYSTALBALL_ENV%/}_petrichor}/bin/python3" ]]; then
+  CRYSTALBALL_ENV="${CRYSTALBALL_ENV_PETRICHOR:-${CRYSTALBALL_ENV%/}_petrichor}"
+fi
 source "${CRYSTALBALL_ENV}/bin/activate"
 export PYTHONUNBUFFERED=1
 

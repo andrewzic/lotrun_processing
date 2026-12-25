@@ -55,6 +55,9 @@ if [ "${ORGANIZE_ONLY}" -eq 0 ]; then
 
     # Ensure vis_download is available in PATH or use virtual environment / modules
     VENV_PATH="${VENV_PATH:-${CRYSTALBALL_ENV:-}}"
+    if [[ -n "${VENV_PATH}" && ! -x "${VENV_PATH}/bin/python3" && -x "${CRYSTALBALL_ENV_PETRICHOR:-${VENV_PATH%/}_petrichor}/bin/python3" ]]; then
+        VENV_PATH="${CRYSTALBALL_ENV_PETRICHOR:-${VENV_PATH%/}_petrichor}"
+    fi
     
     # Attempt module loading if running in an environment with Lmod/Modules
     if command -v module &>/dev/null || type module &>/dev/null; then
