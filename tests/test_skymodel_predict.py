@@ -86,6 +86,52 @@ def test_dft_point_source_at_phase_centre():
     np.testing.assert_allclose(vis, [[2.5 + 0.0j], [2.5 + 0.0j]], atol=1e-12)
 
 
+def test_dft_off_axis_point_source_phase_and_numba_parity():
+    """Verify off-axis DFT complex phase exp(+2pi i (ul + vm + w(n-1)) nu/c) and Numba parity."""
+    from skymodel_predict import _DFT_NUMBA_KERNEL
+
+    ra0 = math.radians(180.0)
+    dec0 = math.radians(-20.0)
+    ra_src = math.radians(180.5)
+    dec_src = math.radians(-19.6)
+    l, m, n = _compute_lmn(np.array([ra_src]), np.array([dec_src]), ra0, dec0)
+    nm1 = n - 1.0
+
+    uvw = np.array([[150.0, -230.0, 75.0], [-400.0, 310.0, -120.0]], dtype=np.float64)
+    freqs_hz = np.array([800e6, 950e6, 1088e6], dtype=np.float64)
+    freqs_over_c = freqs_hz / 299792458.0
+    spectra = np.array([[1.8, 1.5, 1.3]], dtype=np.float64)
+    is_gauss = np.array([False])
+    zeros = np.array([0.0], dtype=np.float64)
+    ones = np.array([1.0], dtype=np.float64)
+
+    vis_np = _dft_chunk_numpy(
+        uvw=uvw,
+        freqs_over_c=freqs_over_c,
+        l_arr=l,
+        m_arr=m,
+        nm1_arr=nm1,
+        spectra=spectra,
+        is_gauss=is_gauss,
+        gauss_f_maj=zeros,
+        gauss_f_min=zeros,
+        sin_pa=zeros,
+        cos_pa=ones,
+    )
+
+    delay = uvw[:, 0:1] * l[0] + uvw[:, 1:2] * m[0] + uvw[:, 2:3] * nm1[0]
+    expected = spectra * np.exp(1j * 2.0 * np.pi * delay * freqs_over_c[np.newaxis, :])
+    assert np.max(np.abs(expected.imag)) > 0.1
+    np.testing.assert_allclose(vis_np, expected, rtol=1e-12, atol=1e-12)
+
+    if _DFT_NUMBA_KERNEL is not None:
+        vis_nb = np.empty_like(vis_np)
+        _DFT_NUMBA_KERNEL(
+            uvw, freqs_over_c, l, m, nm1, spectra, is_gauss, zeros, zeros, zeros, ones, vis_nb
+        )
+        np.testing.assert_allclose(vis_nb, expected, rtol=1e-12, atol=1e-12)
+
+
 def test_g0_discovered_before_g1_in_continuum_caltables(tmp_path):
     parent = tmp_path / "continuum_visibilities"
     caldir = parent / "caltables"
