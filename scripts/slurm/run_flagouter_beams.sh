@@ -1,12 +1,13 @@
 #!/bin/bash
-#SBATCH --job-name=unflag_ms
-#SBATCH --output=logs/unflag_ms_%A_%a.out
-#SBATCH --error=logs/unflag_ms_%A_%a.err
+#SBATCH --job-name=flagouter_ms
+#SBATCH --output=logs/flagouter_ms_%A_%a.out
+#SBATCH --error=logs/flagouter_ms_%A_%a.err
 #SBATCH --time=00:30:00
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=4G
 #SBATCH --array=0-35
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 module load apptainer
 # -------- User-configurable via --export or edit defaults here --------
 SBID=${SBID:-SB82418}

@@ -559,6 +559,59 @@ def run_flag_outer_antennas(msname: str):
     # Flag antennas 24 through 35 (assuming 36-element array with antennas 0-35)
     flagdata(vis=msname, mode='manual', antenna='24~35', action='apply', flagbackup=False)
 
+
+def run_beam_ms_cli(
+    *,
+    description: str,
+    default_pattern: str,
+    ensure_fn,
+    runner_fn,
+    skip_tar: bool = False,
+    argv: list[str] | None = None,
+) -> int:
+    """Shared CLI driver for single-action per-beam CASA Measurement Set operations."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--sbid", required=True, help="Scheduling Block ID, e.g., SB82418")
+    parser.add_argument("--data-root", default="data", help="Root directory containing data/<SBID>")
+    parser.add_argument(
+        "--pattern",
+        default=default_pattern,
+        help="Relative glob under data-root/SBID (format string with {beam:02d})",
+    )
+    parser.add_argument("--beam", type=int, help="Single beam index to process (0..35)")
+    parser.add_argument("--beams", default="all", help='Comma-separated list (e.g., "0,5,12") or "all" for 0..35')
+    parser.add_argument("--dry-run", action="store_true", help="List planned operations without executing CASA")
+    args = parser.parse_args(argv)
+
+    if args.beam is not None:
+        beams = [int(args.beam)]
+    elif args.beams == "all":
+        beams = list(range(0, 36))
+    else:
+        beams = [int(x) for x in args.beams.split(",")]
+
+    if not args.dry_run and not ensure_fn():
+        return 1
+
+    for beam in beams:
+        ms_list = find_ms_files(args.data_root, args.sbid, args.pattern, int(beam))
+        if not ms_list:
+            print(
+                f"WARN: No MS found under '{args.data_root}/{args.sbid}' "
+                f"for beam {beam:02d} with pattern '{args.pattern}'"
+            )
+            continue
+        for msname in ms_list:
+            if skip_tar and msname.endswith(".ms.tar"):
+                print(f"SKIP: {msname} is a .ms.tar archive (extract before running)")
+                continue
+            print(f"  MS: {msname}")
+            if not args.dry_run:
+                runner_fn(msname)
+    return 0
+
 # From average
 def strip_scanid_from_path(ms_path: str, sbid: str, out_root: str, out_subdir: str | None = None ) -> str:
     """
@@ -683,10 +736,10 @@ def solve_gain_phase(ms, caltable, solint, args):
     )
 
 
-def plot_solutions(caltable: str, figfile_base: str):
+def plot_solutions(caltable: str, figfile_base: str, *, coloraxis: str = "antenna"):
     """
-    Plot calibration solutions using plotms (recommended in modern CASA).
-    Saves phase-vs-time and amplitude-vs-time PNGs next to your caltable.
+    Plot calibration solutions using plotms.
+    Saves phase-vs-time and amplitude-vs-time PNGs next to ``caltable``.
     """
     try:
         from casaplotms import plotms  # CASA 6 plotms interface
@@ -703,19 +756,19 @@ def plot_solutions(caltable: str, figfile_base: str):
         vis=caltable,          # plotms accepts calibration tables as 'vis'
         xaxis="time",
         yaxis="phase",
-        coloraxis="antenna",
+        coloraxis=coloraxis,
         showgui=False,
         plotfile=phase_png,
         overwrite=True
     )
 
-    # 2) Amplitude vs Time (optional; comment out if you only want phase)
+    # 2) Amplitude vs Time
     amp_png = f"{figfile_base}.amp.png"
     plotms(
         vis=caltable,
         xaxis="time",
         yaxis="amp",
-        coloraxis="antenna",
+        coloraxis=coloraxis,
         showgui=False,
         plotfile=amp_png,
         overwrite=True

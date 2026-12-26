@@ -7,6 +7,7 @@
 #SBATCH --mem=4G
 #SBATCH --array=0-35
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 module load apptainer
 # -------- User-configurable via --export or edit defaults here --------
 SBID=${SBID:-SB82418}

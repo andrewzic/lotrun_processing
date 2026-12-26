@@ -113,7 +113,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument('--sbid', required=True, help='SBID, e.g. SB77974')
     p.add_argument('--data-root', required=True, help='Root directory holding SBIDs')
     p.add_argument('--catalogue', default='', help='Obs-level super-summary VOTable; if empty, auto-discover by KIND')
-    p.add_argument('--kind', choices=['boxcar','variance'], default='boxcar', help='Used only for auto-discovery if --catalogue not provided')
+    p.add_argument('--kind', choices=['boxcar', 'variance', 'uv_ffa', 'nufft'], default='boxcar', help='Used only for auto-discovery if --catalogue not provided')
     p.add_argument('--sbid-subdir', default=None, help='subdir under root directory containing candidates. Might be useful if have done fastducc on concatenated scan under <sbid>/native_combined/')
 
     # Dataset Mode
@@ -136,6 +136,10 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
     # Filtering
     p.add_argument('--min-snr', type=float, default=None, help='Optional min S/N threshold (filter rows)')
+    p.add_argument('--min-dm', type=float, default=None, help='Optional min DM threshold (pc cm^-3)')
+    p.add_argument('--min-wobs-ms', '--min-width-ms', type=float, default=None, help='Optional min pulse width Wobs (ms)')
+    p.add_argument('--max-cands', type=int, default=None, help='Maximum number of top candidates to process')
+    p.add_argument('--scratch-dir', default=None, help='Scratch directory for temporary MS symlinks and dstools processing')
     p.add_argument('--source-id', type=str, default='', help='Only run for this source_id (useful for debugging)')
 
     # Engine & Performance Tuning
@@ -212,12 +216,19 @@ def split_list(s: str) -> List[str]:
         return []
     return re.findall(r'[^\s,]+', s.strip('"'))
 
-def load_obs_catalogue(vot_path: Path, min_snr: Optional[float] = None, only_source_id: str = '') -> List[Dict[str, str]]:
-    """Load obs-level super-summary from VOTable and return normalized rows.
+def load_obs_catalogue(
+    vot_path: Path,
+    min_snr: Optional[float] = None,
+    only_source_id: str = '',
+    min_dm: Optional[float] = None,
+    min_wobs_ms: Optional[float] = None,
+    max_cands: Optional[int] = None,
+) -> List[Dict[str, str]]:
+    """Load obs-level super-summary from VOTable and return normalised rows.
     Expected columns (best-effort):
-      source_id, srcname, ra_deg, dec_deg, max_snr,
-        scan_ids or scan_ids_all, beams_all,
-        max_snr_beam, and optionally max_snr_time_center (boxcar)
+      source_id/srcname, ra_deg, dec_deg, max_snr/snr,
+        scan_ids or scan_ids_all (defaults to ['combined'] if absent),
+        beams_all, max_snr_beam, and optional period/duty-cycle/DM columns.
     """
     t = Table.read(vot_path, format='votable')
     rows: List[Dict[str, str | List[str]]] = []
@@ -225,24 +236,24 @@ def load_obs_catalogue(vot_path: Path, min_snr: Optional[float] = None, only_sou
     def get_col(*names):
         return next((n for n in names if n in t.colnames), None)
 
-    col_sid = get_col('source_id')
-    col_name = get_col('srcname')
+    col_sid = get_col('source_id', 'srcname', 'source_name', 'name')
+    col_name = get_col('srcname', 'source_name', 'name')
     col_ra = get_col('ra_deg')
     col_dec = get_col('dec_deg')
-    col_snr = get_col('max_snr')
+    col_snr = get_col('max_snr', 'snr')
     col_scans = get_col('scan_ids', 'scan_ids_all', 'scans_all')
-    col_beams = get_col('beams_all')
-    col_max_beam = get_col('max_snr_beam')
+    col_beams = get_col('beams_all', 'beam', 'max_snr_beam')
+    col_max_beam = get_col('max_snr_beam', 'beam')
     col_max_scan = get_col('max_snr_scan_id')
     col_max_time = get_col('max_snr_time_center')
     col_max_width = get_col('max_snr_width')
-    col_dm = get_col('dm', 'dm_all')
+    col_dm = get_col('best_dm', 'dm', 'dm_all')
+    col_p = get_col('period_s', 'period', 'p0', 'p')
+    col_dc = get_col('best_duty_cycle', 'duty_cycle')
     col_method = get_col('method')
 
-
-
-    if not (col_sid and col_ra and col_dec and col_scans):
-        raise ValueError('VOTable missing required columns (need at least source_id, ra_deg, dec_deg, scan_ids[_all])')
+    if not (col_sid and col_ra and col_dec):
+        raise ValueError('VOTable missing required columns (need at least source_id/srcname, ra_deg, dec_deg)')
 
     for r in t:
         try:
@@ -258,6 +269,21 @@ def load_obs_catalogue(vot_path: Path, min_snr: Optional[float] = None, only_sou
             snr_val = float(r[col_snr]) if col_snr else float('nan')
             if (min_snr is not None) and (not math.isnan(snr_val)) and (snr_val < min_snr):
                 continue
+
+            dm_str = str(r[col_dm]) if col_dm else '0.0'
+            try:
+                dm_val = float(dm_str.split(',')[0])
+            except (ValueError, IndexError):
+                dm_val = 0.0
+            if (min_dm is not None) and (dm_val < min_dm):
+                continue
+
+            p_val = float(r[col_p]) if col_p else 0.0
+            dc_val = float(r[col_dc]) if col_dc else 0.0
+            wobs_ms = p_val * dc_val * 1000.0 if (p_val > 0 and dc_val > 0) else 0.0
+            if (min_wobs_ms is not None) and (wobs_ms < min_wobs_ms):
+                continue
+
             scan_ids = split_list(scans)
             beams_all = split_list(beams)
             max_beam = (str(r[col_max_beam]).strip() if col_max_beam else '')
@@ -268,24 +294,24 @@ def load_obs_catalogue(vot_path: Path, min_snr: Optional[float] = None, only_sou
             if col_max_time:
                 try:
                     max_time = float(r[col_max_time])
-                except Exception:
+                except (ValueError, TypeError):
                     max_time = None
             max_width = None
             if col_max_width:
                 try:
                     max_width = int(r[col_max_width])
-                except Exception:
+                except (ValueError, TypeError):
                     max_width = None
             cand_method = str(r[col_method]).strip() if col_method else ''
             if not scan_ids:
                 scan_ids = ['combined']
-            dm_str = str(r[col_dm]) if col_dm else '0.0'
             rows.append({
                 'source_id': sid,
                 'srcname': name,
                 'ra_deg': f"{ra:.9f}",
                 'dec_deg': f"{dec:.9f}",
                 'max_snr': snr_val,
+                'snr': snr_val,
                 'scan_ids': scan_ids,
                 'beams_all': beams_all,
                 'max_snr_beam': max_beam,
@@ -297,6 +323,16 @@ def load_obs_catalogue(vot_path: Path, min_snr: Optional[float] = None, only_sou
             })
         except Exception as e:
             print(f"[WARN] Skipping VOT row due to parse error: {e}")
+
+    if max_cands is not None:
+        rows.sort(
+            key=lambda x: (
+                float(x['max_snr']) if (x.get('max_snr') is not None and not math.isnan(float(x['max_snr']))) else -999.0
+            ),
+            reverse=True,
+        )
+        if len(rows) > max_cands:
+            rows = rows[:max_cands]
     return rows
 
 
@@ -307,6 +343,8 @@ def discover_catalogue(sbid_dir: Path, sbid: str, kind: str, sbid_subdir: str | 
         cand_dir = sbid_dir / f'{sbid_subdir}/candidates'
     for ext in ['vot', 'xml']:
         if pats := list(cand_dir.glob(f"*.{sbid}_obs_{kind}_super_summary.{ext}")):
+            return pats[0]
+        if pats := list(cand_dir.glob(f"*.{sbid}_field_{kind}_super_summary.{ext}")):
             return pats[0]
         elif pats := list(cand_dir.glob(f"*.{sbid}_field_{kind}_super_summary.{ext}")):
             return pats[0]
@@ -867,28 +905,30 @@ def run_ms_batch_fastducc(
 def run_task(task: ExtractTask, *, overwrite: bool, dry_run: bool,
              datacolumn: str, primary_beam: str, noflag: bool,
              baseline_average: bool, minuvdist: float, verbose: bool,
-             update_summary_plots: bool = True) -> Tuple[str, str, int]:
+             update_summary_plots: bool = True,
+             scratch_dir: Optional[str] = None) -> Tuple[str, str, int]:
     """Run one extraction task via the Python API."""
     if (not overwrite) and task.out_file.exists() and task.out_file.stat().st_size > 0:
         return (str(task.out_file), 'exists', 0)
     if dry_run:
         cmd = f"dstools-extract-ds -d {datacolumn} -p {task.ra_deg:.9f} {task.dec_deg:.9f} {task.ms_path} {task.out_file}"
         return (str(task.out_file), 'dry-run: ' + cmd, 0)
-    import os, tempfile, shutil
-    # Create a unique temporary directory to host a symlink of the Measurement Set
-    # This prevents race conditions/collisions when running combine_spws or rotate_phasecentre
-    # concurrently on the same Measurement Set for different sources.
-    # We prioritize node-local SSD directory ($JOBFS on OzSTAR), then fall back to TMPDIR / /tmp.
-    jobfs = os.environ.get("JOBFS")
-    if jobfs and Path(jobfs).exists() and os.access(jobfs, os.W_OK):
-        temp_dir_root = Path(jobfs)
-    else:
-        tmpdir = os.environ.get("TMPDIR")
-        if tmpdir and Path(tmpdir).exists() and os.access(tmpdir, os.W_OK):
-            temp_dir_root = Path(tmpdir)
-        else:
-            temp_dir_root = Path(tempfile.gettempdir())
-    unique_temp_dir = temp_dir_root / f"_dstools_temp_ms_{task.source_id}_{task.beam_id}"
+    import tempfile
+    # Create a unique temporary directory to host a symlink of the Measurement Set,
+    # preventing collisions when running combine_spws or rotate_phasecentre concurrently.
+    temp_dir_root: Optional[Path] = None
+    for candidate in (
+        scratch_dir,
+        os.environ.get("GLOBAL_SCRATCH_DIR"),
+        os.environ.get("JOBFS"),
+        os.environ.get("TMPDIR"),
+    ):
+        if candidate and Path(candidate).exists() and os.access(candidate, os.W_OK):
+            temp_dir_root = Path(candidate)
+            break
+    if temp_dir_root is None:
+        temp_dir_root = Path(tempfile.gettempdir())
+    unique_temp_dir = temp_dir_root / f"_dstools_temp_ms_{task.source_id}_{task.scan_id}_{task.beam_id}_{os.getpid()}"
     unique_temp_dir.mkdir(parents=True, exist_ok=True)
     symlink_path = unique_temp_dir / task.ms_path.name
     
@@ -940,7 +980,7 @@ def make_client(args: argparse.Namespace) -> Client:
         if LocalCluster is None:
             raise RuntimeError('LocalCluster not available')
         tpw = args.threads_per_worker if args.threads_per_worker is not None else args.cores
-        cluster = LocalCluster(n_workers=args.n_workers, threads_per_worker=tpw, processes=True)
+        cluster = LocalCluster(n_workers=args.n_workers, threads_per_worker=tpw, processes=True, dashboard_address=":0")
         return Client(cluster)
     elif args.scheduler == 'slurm':
         if SLURMCluster is None:
@@ -984,7 +1024,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     cat_path = Path(args.catalogue) if args.catalogue else discover_catalogue(sbid_dir, args.sbid, args.kind, sbid_subdir=args.sbid_subdir)
     print(f"[INFO] Catalogue: {cat_path}", flush=True)
 
-    rows = load_obs_catalogue(cat_path, min_snr=args.min_snr, only_source_id=args.source_id)
+    rows = load_obs_catalogue(
+        cat_path,
+        min_snr=args.min_snr,
+        only_source_id=args.source_id,
+        min_dm=args.min_dm,
+        min_wobs_ms=args.min_wobs_ms,
+        max_cands=args.max_cands,
+    )
     if not rows:
         print('[INFO] No rows to process after filtering; exiting.', flush=True)
         return 0
@@ -1084,6 +1131,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     noflag=args.noflag, baseline_average=args.baseline_average,
                     minuvdist=args.minuvdist, verbose=args.verbose,
                     update_summary_plots=args.update_summary_plots,
+                    scratch_dir=args.scratch_dir,
                     retries=args.retries,
                 )
                 futs.append(fut)
