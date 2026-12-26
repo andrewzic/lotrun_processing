@@ -105,7 +105,7 @@ fi
 
 source "$(dirname "$0")/slurm_helpers.sh"
 
-# Sync and normalize eyepatch arrays
+# Sync and normalise eyepatch arrays
 [[ -n "${seedclipOptions+x}" && ${#seedclipOptions[@]} -gt 0 ]] && EYEPATCH_SEED_CLIP=("${seedclipOptions[@]}")
 [[ -n "${floodclipOptions+x}" && ${#floodclipOptions[@]} -gt 0 ]] && EYEPATCH_FLOOD_CLIP=("${floodclipOptions[@]}")
 [[ -n "${macboxsizeOptions+x}" && ${#macboxsizeOptions[@]} -gt 0 ]] && EYEPATCH_MAC_BOX_SIZE=("${macboxsizeOptions[@]}")

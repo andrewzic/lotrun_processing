@@ -7,6 +7,7 @@
 #SBATCH --mem=2G
 
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 # -------------------- USER CONFIG --------------------
 # Path to the list of MS files (one per line)
 

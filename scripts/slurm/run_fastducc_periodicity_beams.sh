@@ -8,6 +8,7 @@
 #SBATCH --array=0-35
 
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 # Environment variables
 USE_CONTAINER=${USE_CONTAINER:-False}

@@ -11,6 +11,7 @@
 # #SBATCH --array=0-500%10
 
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 # -------------------- USER CONFIG --------------------
 SBID=${SBID:-SB77974}

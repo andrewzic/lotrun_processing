@@ -28,7 +28,7 @@ if [ -z "${SBID_INPUT}" ]; then
     exit 1
 fi
 
-# Normalize SBID (e.g. "82418" or "SB82418" -> sbid_num="82418", SBID="SB82418")
+# Normalise SBID (e.g. "82418" or "SB82418" -> sbid_num="82418", SBID="SB82418")
 sbid_num="${SBID_INPUT#SB}"
 SBID="SB${sbid_num}"
 

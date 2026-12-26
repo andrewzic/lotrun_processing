@@ -7,6 +7,7 @@
 #SBATCH --mem=4G
 
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 # -------------------- User-tunable env (with defaults) --------------------
 # environment variables

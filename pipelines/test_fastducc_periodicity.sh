@@ -10,6 +10,7 @@
 # Target: Candidate J173808.5-233126.2 (PSR J1738-2330, F0 ~ 0.5053 Hz, DM ~ 96.6)
 # =============================================================================
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 SBID="${SBID:-SB77974}"
 BEAM="${BEAM:-01}"
@@ -26,7 +27,7 @@ fi
 
 echo "Selected Measurement Set for test: ${MSNAME}"
 
-# DM0 search as requested
+# DM=0 search
 DM="${DM:-0.0}"
 FMIN="${FMIN:-0.2}"
 NPIX="${NPIX:-384}"

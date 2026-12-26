@@ -10,6 +10,7 @@
 # Optional: #SBATCH --partition=standard
 
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 # ---------------------- User-configurable via --export ----------------------
 SBID=${SBID:-SB82418}

@@ -18,7 +18,7 @@ except Exception:
 
 def is_protected_ms_path(path: str) -> bool:
     """
-    Return True if path points to a protected artifact that automatic cleanup
+    Return True if path points to a protected artefact that automatic cleanup
     must never delete: ``*.uvfits``, ``continuum_images/``, ``caltables*``,
     or ``native_combined/``.
     """
@@ -386,7 +386,7 @@ def run_applycal(
 ) -> str:
     """
     Apply a calibration table to 'msname' and split the corrected data to a new MS
-    labeled with '.cal{extension}.ms' where extension is determined from the highest
+    labelled with '.cal{extension}.ms' where extension is determined from the highest
     numbered gaintable applied. If validation succeeds, delete the previous
     generation MS ('msname') to control disk usage.
 
