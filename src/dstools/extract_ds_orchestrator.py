@@ -37,6 +37,7 @@ import sys
 import glob
 import time
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Dict, Tuple, Optional, Set
@@ -464,8 +465,9 @@ def extract_single_ms(ms_path: Path, out_file: Path, *,
         f.create_dataset('uvdist', data=uvdist)
         f.create_dataset('flux', data=visibilities)
 
-    # Clean up temp files (mirrors CLI best-effort)
-    os.system(f"rm -r {ms.path.parent}/*dstools-temp*.*ms 2>/dev/null")
+    # Clean up temporary MS directories scoped to this MS to avoid racing concurrent workers
+    for tmp_ms in ms_path.parent.glob(f"{ms_path.stem}*dstools-temp*.*ms"):
+        shutil.rmtree(tmp_ms, ignore_errors=True)
 
 # ---------------- Task builder ----------------------------------------------
 

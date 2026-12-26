@@ -10,6 +10,10 @@ except Exception:
     except Exception:
         pass
 import argparse
+import glob
+import os
+import re
+import shutil
 import sys
 from ms_tools import ensure_casa_applycal, find_ms_files, find_caltables, run_applycal
 
@@ -49,9 +53,6 @@ def main():
     if not args.dry_run and not ensure_casa_applycal():
         sys.exit(1)
 
-    import os
-    import shutil
-    import re
     from ms_tools import remove_ms_safely, validate_and_clean_ms
 
     last_index = os.environ.get("LAST_INDEX")
@@ -76,7 +77,6 @@ def main():
         # Dynamically infer the target extension from existing selfcal MS files in the directory
         beam_target_ext = target_ext
         if not beam_target_ext and args.extension == "G*":
-            import glob
             beam_dir = os.path.dirname(ms_list[0])
             sfiles = glob.glob(os.path.join(beam_dir, f"*beam{beam:02d}*.selfcal_*.ms"))
             max_idx = 0

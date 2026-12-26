@@ -522,9 +522,9 @@ def run_applycal(
     return outputvis
 
 def run_clearcal(msname: str):
+    """Clear calibration scratch columns (MODEL_DATA, CORRECTED_DATA) in a Measurement Set."""
     from casatasks import clearcal
-    print(f"Applying cal: {caltable} -> {msname}")
-    # Interpolation list as per your example; adjust if you have multiple gaintables
+    print(f"Clearing calibration columns in {msname}")
     clearcal(vis=msname)
 
 # From unflag
@@ -534,23 +534,22 @@ def run_unflag(msname: str):
     flagdata(vis=msname, mode='unflag', action='apply', flagbackup=False)
 
 def run_quack(msname: str, quackinterval: float = 20.0):
+    """Flag the first and last `quackinterval` seconds of each scan in a Measurement Set."""
     from casatasks import flagdata
-    print(f"Quack flagging all flags -> {msname}")
+    print(f"Quack flagging {quackinterval}s at scan edges -> {msname}")
 
-    # Flag first 20 seconds of each scan
     flagdata(
         vis=msname,
         mode='quack',
-        quackinterval=10.0,
+        quackinterval=quackinterval,
         quackmode='beg'
     )
 
-    # Flag last 20 seconds of each scan
     flagdata(
         vis=msname,
         mode='quack',
-        quackinterval=10.0,
-        quackmode='endb' #oh my god this used to be end but that is cursed
+        quackinterval=quackinterval,
+        quackmode='endb'
     )
 
 # From flagouter
