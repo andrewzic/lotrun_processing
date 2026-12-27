@@ -496,8 +496,13 @@ else
   CHUNK_ARRAY_SPEC="0-0"
 fi
 
-# Determine BIGARRAY_SPEC from the number of UVFITS matching UVFITS_PATTERN
+# Determine BIGARRAY_SPEC from the number of UVFITS matching UVFITS_PATTERN,
+# falling back to bandpass-calibrated scan MSs when raw UVFITS have been purged.
 n=$( ls -1d "${DATA_ROOT}/${SBID}"/${UVFITS_PATTERN} 2>/dev/null | wc -l || true )
+if (( n == 0 )); then
+  _fallback_pat="${AVERAGE_INPUT_PATTERN:-${FLAG_CALB0_PATTERN:-20??*/*beam*.20????????????.calB0.ms}}"
+  n=$( ls -1d "${DATA_ROOT}/${SBID}"/${_fallback_pat} 2>/dev/null | wc -l || true )
+fi
 BIGARRAY_SPEC="0-$((n>0 ? n-1 : 0))"
 
 # 2) import uvfits

@@ -439,7 +439,7 @@ SKYMODEL_SC_PREFIX="selfcal0_skymodel_p"
 # CONTINUUM_CALTABLE_DIR="auto" discovers ASKAPsoft selfcal tables under
 # CalibrationTables/<field>/calparameters.selfcal.*beamXX*.tab and falls back
 # to CASA gaincal tables under continuum_visibilities/caltables.
-USE_CONTINUUM_SELFCAL="1"
+USE_CONTINUUM_SELFCAL="0"
 CONTINUUM_SELFCAL_IMAGE_MODE="averaged"
 CONTINUUM_CALTABLE_DIR="auto"
 CONTINUUM_ADAPTED_CALTABLE_DIR="caltables_from_continuum"
