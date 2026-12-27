@@ -5,9 +5,10 @@
 # #SBATCH --partition=io  # set via DOWNLOAD_PARTITION in config.sh
 #SBATCH --time=04:00:00
 #SBATCH --cpus-per-task=16
-#SBATCH --mem=0
+#SBATCH --mem=3800M
 
 set -euo pipefail
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 
 # -------------------- USER CONFIG --------------------
 SBID="${SBID:-}"
