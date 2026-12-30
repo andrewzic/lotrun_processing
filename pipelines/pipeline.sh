@@ -753,8 +753,15 @@ if [[ "${USE_CONTINUUM_SELFCAL}" == "1" ]]; then
       jid_before_predict="${jid_img_final}"
     fi
 
-    jid_predict_native=$( sbatch_submit "predict_native" "${CB_TIME}" "${CB_CPUS}" "${CB_MEM}" "${ARRAY_SPEC}" "${RUN_CB}" "${jid_before_predict}" \
-                          SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${cb_native_calg_pattern}" IMG_TAG="${final_img_tag}" OUTPUT_COLUMN="${CB_OUTPUT_COLUMN}" \
+    if [[ "${PREDICT_TOOL:-wsclean}" == "wsclean" ]]; then
+      predict_native_array="${BIGARRAY_SPEC}"
+      predict_native_pattern="${cb_native_calg_pattern//\{beam:02d\}/*}"
+    else
+      predict_native_array="${ARRAY_SPEC}"
+      predict_native_pattern="${cb_native_calg_pattern}"
+    fi
+    jid_predict_native=$( sbatch_submit "predict_native" "${CB_TIME}" "${CB_CPUS}" "${CB_MEM}" "${predict_native_array}" "${RUN_CB}" "${jid_before_predict}" \
+                          SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${predict_native_pattern}" IMG_TAG="${final_img_tag}" OUTPUT_COLUMN="${CB_OUTPUT_COLUMN}" \
                           CB_SUBDIR="${CB_SUBDIR}" CB_SRCLIST_SUBDIR="${CB_SRCLIST_SUBDIR}" SOURCE_LIST_PATTERN="${cb_srclist_cont_pattern}" INDEX="0" NUM_WORKERS="${CB_NUM_WORKERS}" ROW_CHUNKS="${CB_ROW_CHUNKS}" MODEL_CHUNKS="${CB_MODEL_CHUNKS}" \
                           MEMORY_FRACTION="${CB_MEMORY_FRACTION}" CB_DISTRIBUTED="${CB_DISTRIBUTED}" CB_DASK_MODE="${CB_DASK_MODE}" \
                           CB_DASK_LOCAL_NWORKERS="${CB_DASK_LOCAL_NWORKERS}" CB_DASK_LOCAL_WORKER_CPUS="${CB_DASK_LOCAL_WORKER_CPUS}" CB_DASK_LOCAL_WORKER_MEM="${CB_DASK_LOCAL_WORKER_MEM}" \
@@ -977,9 +984,16 @@ jid_applycal=$( sbatch_submit "applycal_native" "${APPLYCAL_TIME}" "${SC_CPUS}" 
 jid_applycal=$(chain "$jid_applycal" "applycal_native")
 
 # Predict from 2h continuum model onto native res (pattern is last produced calG<last_idx>)
-# CB_NATIVE_INPUT_PATTERN="${applycal_pattern}"
-jid_predict_native=$( sbatch_submit "predict_native" "${CB_TIME}" "${CB_CPUS}" "${CB_MEM}" "${ARRAY_SPEC}" "${RUN_CB}" "${jid_applycal}" \
-                 SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${CB_NATIVE_INPUT_PATTERN}" IMG_TAG="${final_img_tag}" OUTPUT_COLUMN="${CB_OUTPUT_COLUMN}" \
+# When PREDICT_TOOL=wsclean, parallelise 1 task per scan x beam via BIGARRAY_SPEC.
+if [[ "${PREDICT_TOOL:-wsclean}" == "wsclean" ]]; then
+  predict_native_array="${BIGARRAY_SPEC}"
+  predict_native_pattern="${CB_NATIVE_INPUT_PATTERN//\{beam:02d\}/*}"
+else
+  predict_native_array="${ARRAY_SPEC}"
+  predict_native_pattern="${CB_NATIVE_INPUT_PATTERN}"
+fi
+jid_predict_native=$( sbatch_submit "predict_native" "${CB_TIME}" "${CB_CPUS}" "${CB_MEM}" "${predict_native_array}" "${RUN_CB}" "${jid_applycal}" \
+                 SELFCAL="0" SBID="${SBID}" DATA_ROOT="${DATA_ROOT}" PATTERN="${predict_native_pattern}" IMG_TAG="${final_img_tag}" OUTPUT_COLUMN="${CB_OUTPUT_COLUMN}" \
                  CB_SUBDIR="${CB_SUBDIR}" CB_SRCLIST_SUBDIR="${CB_SRCLIST_SUBDIR}" SOURCE_LIST_PATTERN="${CB_SOURCE_LIST_PATTERN}" INDEX="${last_idx}" NUM_WORKERS="${CB_NUM_WORKERS}" ROW_CHUNKS="${CB_ROW_CHUNKS}" MODEL_CHUNKS="${CB_MODEL_CHUNKS}" \
                  MEMORY_FRACTION="${CB_MEMORY_FRACTION}" CB_DISTRIBUTED="${CB_DISTRIBUTED}" CB_DASK_MODE="${CB_DASK_MODE}" \
                  CB_DASK_LOCAL_NWORKERS="${CB_DASK_LOCAL_NWORKERS}" CB_DASK_LOCAL_WORKER_CPUS="${CB_DASK_LOCAL_WORKER_CPUS}" CB_DASK_LOCAL_WORKER_MEM="${CB_DASK_LOCAL_WORKER_MEM}" \
