@@ -3,7 +3,7 @@
 #SBATCH --output=logs/download_%x_%j.out
 #SBATCH --error=logs/download_%x_%j.err
 # #SBATCH --partition=io  # set via DOWNLOAD_PARTITION in config.sh
-#SBATCH --time=04:00:00
+#SBATCH --time=05:00:00
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=3800M
 
