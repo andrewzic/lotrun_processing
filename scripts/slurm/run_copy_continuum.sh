@@ -25,8 +25,14 @@ mkdir -p "${dst_dir}"
 
 shopt -s nullglob
 
-for beam in $(seq 0 35); do
-    printf -v beam2 "%02d" "${beam}"
+if [[ -n "${SLURM_ARRAY_TASK_ID:-}" ]]; then
+    beams=("${SLURM_ARRAY_TASK_ID}")
+else
+    beams=({0..35})
+fi
+
+for beam in "${beams[@]}"; do
+    printf -v beam2 "%02d" "$((10#${beam}))"
 
     # Gather all candidate selfcal images for this beam
     if [[ -n "${CONT_SRC_SUBDIR}" ]]; then
@@ -78,8 +84,11 @@ for beam in $(seq 0 35); do
         continue
     fi
 
-    echo "Beam ${beam2}: copying $(basename -- "$best_file")"
-    cp -f -- "${best_file}" "${dst_dir}/"
+    base="$(basename -- "${best_file}")"
+    dst_file="${dst_dir}/${base}"
+    tmp_file="${dst_dir}/.${base}.tmp.$$"
+    echo "Beam ${beam2}: copying ${base}"
+    cp -f -- "${best_file}" "${tmp_file}" && mv -f -- "${tmp_file}" "${dst_file}"
 done
 
 shopt -u nullglob
