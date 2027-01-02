@@ -34,7 +34,10 @@ module load apptainer
 # Format pattern and discover MS files
 root="${DATA_ROOT}/${SBID}"
 if [[ "${PATTERN}" != *"{beam:02d}"* ]]; then
-    # BIGARRAY_SPEC mode (1 task = 1 MS across all beams/scans)
+    # BIGARRAY_SPEC mode (1 task = 1 MS across all beams/scans).
+    # Build the task list from the union of pending inputs and already-produced outputs,
+    # normalised to canonical input paths, so concurrent --delete-previous removals in
+    # earlier tasks cannot shrink or shift indices for later array tasks.
     glob="${PATTERN}"
     if (( SELFCAL == 1 )); then
         if (( INDEX > 0 )); then
@@ -52,18 +55,46 @@ if [[ "${PATTERN}" != *"{beam:02d}"* ]]; then
         fi
     fi
     search_glob="${root}/${glob2}"
+    out_glob2="${glob2%.ms}.${OUT_PREFIX}.ms"
+    out_search_glob="${root}/${out_glob2}"
+
     shopt -s nullglob
-    all_ms=( ${search_glob} )
+    input_ms=( ${search_glob} )
+    output_ms=( ${out_search_glob} )
     shopt -u nullglob
-    if (( ${#all_ms[@]} == 0 )); then
-        echo "WARN: No MS found for SBID=$SBID using '${search_glob}'"
+
+    raw_targets=()
+    for p in ${input_ms[@]+"${input_ms[@]}"} ${output_ms[@]+"${output_ms[@]}"}; do
+        if [[ "${p}" == *".${OUT_PREFIX}.ms" ]]; then
+            raw_targets+=( "${p%.${OUT_PREFIX}.ms}.ms" )
+        else
+            raw_targets+=( "${p}" )
+        fi
+    done
+
+    if (( ${#raw_targets[@]} == 0 )); then
+        echo "WARN: No MS found for SBID=$SBID using '${search_glob}' (or outputs '${out_search_glob}')"
         exit 0
     fi
+    mapfile -t all_ms < <(printf '%s\n' "${raw_targets[@]}" | LC_ALL=C sort -u)
+
     if (( SLURM_ARRAY_TASK_ID >= ${#all_ms[@]} )); then
-        echo "WARN: Array index ${SLURM_ARRAY_TASK_ID} >= ${#all_ms[@]} matching MS files; nothing to do."
+        echo "INFO: Array index ${SLURM_ARRAY_TASK_ID} >= ${#all_ms[@]} matching MS target(s); nothing to do."
         exit 0
     fi
-    msnames=( "${all_ms[${SLURM_ARRAY_TASK_ID}]}" )
+
+    target_ms="${all_ms[${SLURM_ARRAY_TASK_ID}]}"
+    target_out_ms="${target_ms%.ms}.${OUT_PREFIX}.ms"
+    if [[ ! -d "${target_ms}" ]]; then
+        if [[ -d "${target_out_ms}" ]]; then
+            echo "INFO: Input MS already removed and output exists (${target_out_ms}); skipping task ${SLURM_ARRAY_TASK_ID}."
+            exit 0
+        fi
+        echo "ERROR: Target MS '${target_ms}' does not exist and expected output '${target_out_ms}' is missing." >&2
+        exit 1
+    fi
+
+    msnames=( "${target_ms}" )
     echo "BIGARRAY mode: task ${SLURM_ARRAY_TASK_ID}/${#all_ms[@]} -> ${msnames[0]}"
 else
     # Beam-array mode (1 task = 1 beam, loops over matching MS files for that beam)
@@ -93,6 +124,7 @@ else
         echo "WARN: No MS found for SBID=$SBID beam=${beam2} using '${search_glob}'"
         exit 0
     fi
+    mapfile -t msnames < <(printf '%s\n' "${msnames[@]}" | LC_ALL=C sort)
 fi
 
 for ms in "${msnames[@]}"

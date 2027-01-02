@@ -21,6 +21,8 @@ PYTHON="${PYTHON:-apptainer exec --bind ${BIND_SRC:?BIND_SRC must be set}:${BIND
 : "${SCRIPT_DIR:?SCRIPT_DIR must be set via config.sh}"
 SCRIPT=${SCRIPT:-${SCRIPT_DIR}/src/casa/concat_ms_beams.py}
 DELETE_PREVIOUS=${DELETE_PREVIOUS:-""} # set to --delete-previous to remove per-scan inputs after verified concat output
+EXPECTED_SCANS=${EXPECTED_SCANS:-""}
+ALLOW_PARTIAL_SCANS=${ALLOW_PARTIAL_SCANS:-""}
 # ---------------------------------------------------------------------
 
 # Resolve the beam-specific glob by formatting {beam:02d}
@@ -38,5 +40,12 @@ echo "SBID=$SBID DATA_ROOT=$DATA_ROOT OUT_ROOT=$OUT_ROOT BEAM=$SLURM_ARRAY_TASK_
 module load apptainer
 
 # ------------------------- EXECUTION LINE -----------------------------
-$PYTHON "$SCRIPT" --sbid "$SBID" --data-root "$DATA_ROOT" --out-root "$OUT_ROOT" --out-subdir "$OUT_SUBDIR" --pattern "${glob}" --beam "$SLURM_ARRAY_TASK_ID" ${CONCAT_OPTS:-} ${DELETE_PREVIOUS:+--delete-previous}
+extra_args=()
+if [[ -n "${EXPECTED_SCANS}" ]]; then
+  extra_args+=( "--expected-scans" "${EXPECTED_SCANS}" )
+fi
+if [[ "${ALLOW_PARTIAL_SCANS}" == "1" || "${ALLOW_PARTIAL_SCANS}" == "true" || "${ALLOW_PARTIAL_SCANS}" == "--allow-partial-scans" ]]; then
+  extra_args+=( "--allow-partial-scans" )
+fi
+$PYTHON "$SCRIPT" --sbid "$SBID" --data-root "$DATA_ROOT" --out-root "$OUT_ROOT" --out-subdir "$OUT_SUBDIR" --pattern "${glob}" --beam "$SLURM_ARRAY_TASK_ID" ${CONCAT_OPTS:-} ${extra_args[@]+"${extra_args[@]}"} ${DELETE_PREVIOUS:+--delete-previous}
 # ---------------------------------------------------------------------

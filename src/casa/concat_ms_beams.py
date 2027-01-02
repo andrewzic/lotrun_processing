@@ -11,6 +11,7 @@ except Exception:
         pass
 import argparse
 import os
+import re
 import shutil
 import sys
 from ms_tools import (
@@ -22,6 +23,78 @@ from ms_tools import (
     remove_ms_safely,
     delete_previous_ms_safely,
 )
+
+SCAN_DIR_RE = re.compile(r"^20\d{12}$")
+
+
+def discover_scan_dirs(data_root: str, sbid: str) -> list[str]:
+    """Return sorted 14-digit scan directory names under ``<data_root>/<sbid>``."""
+    sbid_dir = os.path.join(data_root, sbid)
+    if not os.path.isdir(sbid_dir):
+        return []
+    return sorted(
+        entry
+        for entry in os.listdir(sbid_dir)
+        if SCAN_DIR_RE.fullmatch(entry) and os.path.isdir(os.path.join(sbid_dir, entry))
+    )
+
+
+def extract_scan_ids(msnames: list[str]) -> list[str]:
+    """Extract 14-digit scan identifiers from per-scan MS paths."""
+    scan_ids: list[str] = []
+    for path in msnames:
+        parent = os.path.basename(os.path.dirname(os.path.normpath(path)))
+        if SCAN_DIR_RE.fullmatch(parent):
+            scan_ids.append(parent)
+            continue
+        match = re.search(r"\.(20\d{12})\.", os.path.basename(path))
+        if match:
+            scan_ids.append(match.group(1))
+    return scan_ids
+
+
+def validate_scan_completeness(
+    msnames: list[str],
+    *,
+    data_root: str,
+    sbid: str,
+    pattern: str,
+    beam: int,
+    expected_scans: int | None = None,
+    allow_partial_scans: bool = False,
+) -> None:
+    """Verify that all expected scans are present before concatenating a beam.
+
+    When ``expected_scans`` is omitted, auto-detects the expected count from
+    14-digit ``20*`` scan subdirectories under ``<data_root>/<sbid>`` whenever
+    ``pattern`` spans subdirectories. Raises ``RuntimeError`` if scans are
+    missing unless ``allow_partial_scans`` is enabled.
+    """
+    scan_dirs = discover_scan_dirs(data_root, sbid) if "/" in pattern else []
+    if expected_scans is not None:
+        if expected_scans <= 0:
+            return
+        target_scans = int(expected_scans)
+    else:
+        target_scans = len(scan_dirs)
+
+    if target_scans <= 0 or len(msnames) >= target_scans:
+        return
+
+    found_ids = set(extract_scan_ids(msnames))
+    missing_ids = [sd for sd in scan_dirs if sd not in found_ids]
+    missing_note = f" (missing scan dir(s): {', '.join(missing_ids)})" if missing_ids else ""
+    msg = (
+        f"SBID={sbid} beam={beam:02d}: found {len(msnames)}/{target_scans} scan MS(s) "
+        f"matching '{pattern}'{missing_note}."
+    )
+    if allow_partial_scans:
+        print(f"WARN: {msg} Proceeding because --allow-partial-scans is set.")
+        return
+    raise RuntimeError(
+        f"{msg} Refusing partial concatenation (pass --allow-partial-scans to override)."
+    )
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Concatenate MS per beam for a given SBID.")
@@ -47,6 +120,17 @@ def parse_args():
         "--no-timeaverage",
         action="store_true",
         help="Disable time averaging/regridding with mstransform after concatenation"
+    )
+    parser.add_argument(
+        "--expected-scans",
+        type=int,
+        default=None,
+        help="Expected number of per-scan MS inputs per beam (default: auto-detect from 20* scan dirs; 0 disables check)"
+    )
+    parser.add_argument(
+        "--allow-partial-scans",
+        action="store_true",
+        help="Allow concatenating fewer than the expected number of scans (logs a warning instead of failing)"
     )
     parser.add_argument(
         "--delete-previous",
@@ -82,6 +166,19 @@ def main():
     any_work = False
     for beam in beams:
         msnames = find_ms_files(args.data_root, args.sbid, args.pattern, beam)
+        try:
+            validate_scan_completeness(
+                msnames,
+                data_root=args.data_root,
+                sbid=args.sbid,
+                pattern=args.pattern,
+                beam=beam,
+                expected_scans=args.expected_scans,
+                allow_partial_scans=args.allow_partial_scans,
+            )
+        except RuntimeError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(1)
         if not msnames:
             print(f"WARN: No MS found for SBID={args.sbid} beam={beam:02d} using pattern '{args.pattern}'")
             continue
